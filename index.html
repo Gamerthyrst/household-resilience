@@ -1,0 +1,899 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Household Resilience</title>
+<style>
+:root{--bg:#0b0f14;--card:#141b23;--card2:#1b2530;--line:#2a3745;--text:#e9eff5;--mute:#93a3b3;--acc:#f5a524;--ok:#3ecf8e;--warn:#f5a524;--bad:#ff6161;--blue:#5aa9ff}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:60px}
+header{position:sticky;top:0;z-index:20;background:#0b0f14ee;backdrop-filter:blur(6px);border-bottom:1px solid var(--line);padding:8px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;flex:1;white-space:nowrap}
+header select{width:auto}
+#saved{font-size:12px;color:var(--mute)}
+nav{display:flex;gap:4px;overflow-x:auto;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:49px;z-index:19}
+nav button{flex:0 0 auto;background:transparent;border:1px solid transparent;color:var(--mute);padding:8px 12px;border-radius:10px;font-size:15px;cursor:pointer}
+nav button.on{background:var(--card2);color:var(--text);border-color:var(--line)}
+main{max-width:980px;margin:0 auto;padding:12px}
+h2{font-size:20px;margin:6px 0 10px}
+h3{font-size:16px;margin:16px 0 6px;color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.sub{color:var(--mute);font-size:13px}
+.big{font-size:38px;font-weight:700;line-height:1.1}
+.big span{font-size:15px;font-weight:400;color:var(--mute);margin-left:4px}
+.c-ok{color:var(--ok)}.c-warn{color:var(--warn)}.c-bad{color:var(--bad)}
+.bar{position:relative;height:12px;background:var(--card2);border-radius:8px;margin:10px 0 4px;overflow:hidden}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:8px}
+.bar b{position:absolute;top:0;bottom:0;width:2px;background:#0b0f14}
+.ticks{display:flex;font-size:11px;color:var(--mute)}
+.ticks span{flex:1;text-align:right}
+button,.btn{font:inherit;background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 13px;cursor:pointer}
+button.pri{background:var(--acc);color:#1a1200;border-color:var(--acc);font-weight:600}
+button.bad{border-color:var(--bad);color:var(--bad)}
+button.sm{padding:5px 10px;font-size:14px}
+input,select,textarea{font:inherit;background:#0e141b;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:9px 10px;width:100%}
+textarea{min-height:90px}
+label{display:block;font-size:13px;color:var(--mute);margin:8px 0 3px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1 1 140px}
+.row>.fit{flex:0 0 auto}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.chip{padding:6px 12px;border-radius:20px;border:1px solid var(--line);background:var(--card);color:var(--mute);cursor:pointer;font-size:14px}
+.chip.on{background:var(--acc);color:#1a1200;border-color:var(--acc);font-weight:600}
+.badge{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;margin-left:4px;background:var(--card2);color:var(--mute)}
+.badge.bad{background:#3a1717;color:var(--bad)}.badge.warn{background:#3a2c10;color:var(--warn)}.badge.ok{background:#12301f;color:var(--ok)}
+.item{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.item .nm{flex:1;min-width:0;cursor:pointer}
+.item .nm b{display:block}
+.qty{display:flex;align-items:center;gap:6px}
+.qty button{width:38px;height:38px;padding:0;font-size:20px}
+.qty span{min-width:44px;text-align:center;font-weight:600}
+.alert{border-left:4px solid var(--warn);background:var(--card);padding:9px 12px;border-radius:8px;margin-bottom:8px}
+.alert.bad{border-color:var(--bad)}
+.alert.ok{border-color:var(--ok)}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:8px;padding:2px 12px}
+summary{cursor:pointer;padding:10px 0;font-weight:600}
+details .gb{padding-bottom:10px}
+details ul,.gb ul{padding-left:20px;margin:6px 0}
+.chk{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line)}
+.chk input{width:22px;height:22px;flex:0 0 22px;margin-top:2px}
+.chk.done span{text-decoration:line-through;color:var(--mute)}
+.chk.warn span{color:var(--warn)}
+#modalbg{position:fixed;inset:0;background:#000b;z-index:50;display:none;overflow:auto;padding:12px}
+#modalbg.on{display:block}
+#modal{max-width:560px;margin:20px auto;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid var(--line);padding:6px 6px;text-align:left;font-size:14px;vertical-align:top}
+.toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line);padding:10px 16px;border-radius:12px;z-index:60}
+#binder{display:none}
+/* ---------- print / binder ---------- */
+@media print{
+ @page{margin:14mm}
+ body{background:#fff;color:#000;font-size:11pt;padding:0}
+ header,nav,main,#modalbg,.toast{display:none!important}
+ #binder{display:block}
+ #binder h1{font-size:26pt;margin:0 0 4mm}
+ #binder h2{font-size:16pt;border-bottom:2px solid #000;padding-bottom:2mm;margin:0 0 4mm;color:#000}
+ #binder h3{font-size:12pt;margin:5mm 0 2mm;color:#000}
+ #binder .pb{page-break-before:always}
+ #binder table{width:100%}
+ #binder th,#binder td{border:1px solid #888;padding:2mm;font-size:9.5pt;color:#000}
+ #binder th{background:#e8e8e8}
+ #binder tr{page-break-inside:avoid}
+ #binder .box{display:inline-block;width:4mm;height:4mm;border:1px solid #000;margin-right:2mm;vertical-align:-1mm}
+ #binder li,#binder p{margin:0 0 1.5mm}
+ #binder .ck{list-style:none;padding-left:0}
+ #binder .ck li{margin:0 0 2mm}
+ #binder .small{font-size:9pt;color:#333}
+ #binder .blank td{height:9mm}
+}
+</style>
+</head>
+<body>
+<header>
+ <h1>🏠 Household Resilience</h1>
+ <label style="margin:0;display:flex;gap:6px;align-items:center">Mode
+  <select id="modeSel"><option value="normal">Normal</option><option value="reduced">Reduced</option><option value="strict">Strict</option></select>
+ </label>
+ <button id="bk" class="sm" style="display:none" data-act="tab" data-v="data"></button>
+ <span id="saved"></span>
+</header>
+<nav id="tabs"></nav>
+<main id="view"></main>
+<div id="modalbg"><div id="modal"></div></div>
+<div id="binder"></div>
+
+<script>
+/* =========================================================
+   Household Resilience – single file, no network needed.
+   Data lives in this browser (localStorage). Export backups!
+   ========================================================= */
+'use strict';
+const KEY='household-resilience-v1';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,10);
+const fmt=n=>Number(n).toLocaleString('en-GB',{maximumFractionDigits:0});
+const fmt1=n=>Number(n).toLocaleString('en-GB',{maximumFractionDigits:1});
+const todayD=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
+const daysTo=iso=>iso?Math.round((new Date(iso+'T00:00:00')-todayD())/86400000):null;
+const dateGB=iso=>iso?new Date(iso+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
+
+const CATS=['Food','Water','Fuel & Power','Medical','Pets','Sanitation & Hygiene','Warmth & Shelter','Tools & Kit','Documents & Cash','Growing & Trade'];
+const RES={
+ kcal :{name:'Food',unit:'kcal',valLabel:'kcal in each unit',icon:'🍲'},
+ water:{name:'Water',unit:'litres',valLabel:'litres in each unit',icon:'💧'},
+ cook :{name:'Cooking fuel',unit:'stove-hours',valLabel:'stove burn-hours per unit',icon:'🔥'},
+ power:{name:'Device power',unit:'Wh',valLabel:'watt-hours (Wh) per unit',icon:'🔋'},
+ pet  :{name:'Cat food',unit:'cat-meals',valLabel:'cat-meals per unit',icon:'🐈'}
+};
+const RK=Object.keys(RES);
+
+/* ---------- starter stock (quantities start at 0 – fill in what you really have) ---------- */
+// [category, name, unit, resource, value-per-unit, minimum, notes]
+const SEED=[
+['Food','Tinned meat / fish','tin','kcal',250,0],
+['Food','Tinned beans & pulses','tin','kcal',330,0],
+['Food','Tinned vegetables','tin','kcal',100,0],
+['Food','Tinned fruit','tin','kcal',150,0],
+['Food','Tinned soup / ready meals','tin','kcal',300,0],
+['Food','Rice','kg','kcal',3500,0],
+['Food','Pasta','kg','kcal',3500,0],
+['Food','Porridge oats','kg','kcal',3700,0],
+['Food','Dried lentils / split peas','kg','kcal',3400,0],
+['Food','Plain flour','kg','kcal',3400,0],
+['Food','Sugar','kg','kcal',3900,0],
+['Food','Cooking oil','litre','kcal',8000,0],
+['Food','Peanut butter (340g jar)','jar','kcal',2000,0],
+['Food','Honey (340g jar)','jar','kcal',1000,0,'Also on your preserving list – check your rotation'],
+['Food','Long-life (UHT) milk','litre','kcal',460,0],
+['Food','Crackers / biscuits','pack','kcal',1200,0],
+['Food','Dried fruit & nuts','kg','kcal',3500,0],
+['Food','Pouch / freeze-dried meals','pouch','kcal',500,0],
+['Food','Salt (seasoning + preserving)','kg',null,0,0],
+['Food','Tea / coffee (morale)','pack',null,0,0],
+['Water','Bottled water (2 L)','bottle','water',2,0],
+['Water','Filled water containers (20 L)','container','water',20,0],
+['Water','Bath bladders (when full)','bladder','water',100,0,'Check your bladder size and edit the litres per unit'],
+['Fuel & Power','Gas canisters for camping stove','canister','cook',1.5,0,'Conservative burn time – check your stove and canister'],
+['Fuel & Power','Camping stove','unit',null,0,1],
+['Fuel & Power','Power banks (10,000 mAh ≈ 37 Wh)','unit','power',37,0],
+['Fuel & Power','Large power station / solar charger','unit',null,0,0,'If you have one, set Wh per unit instead'],
+['Fuel & Power','Wind-up / battery radio','unit',null,0,1],
+['Fuel & Power','Spare batteries (AA/AAA)','pack',null,0,0],
+['Fuel & Power','Torches / head torches','unit',null,0,4],
+['Fuel & Power','LED lanterns','unit',null,0,1],
+['Fuel & Power','Lighters / matches','unit',null,0,2],
+['Fuel & Power','Candles / tea lights (careful!)','pack',null,0,0],
+['Fuel & Power','Spare USB cables','unit',null,0,2],
+['Medical','First aid kit','kit',null,0,1],
+['Medical','Pain relief (adult + children\'s)','pack',null,0,2],
+['Medical','Rehydration salts','box',null,0,1],
+['Medical','Plasters & dressings','box',null,0,1],
+['Medical','Regular prescription medicines (spare days)','days',null,0,0,'Keep any buffer your GP/pharmacy allows. Record names and doses on paper, not here.'],
+['Medical','Thermometer','unit',null,0,1],
+['Medical','Hand sanitiser','bottle',null,0,2],
+['Pets','Wet cat food pouches','pouch','pet',1,0],
+['Pets','Dry cat food','kg','pet',40,0,'About 25g per meal'],
+['Pets','Cat carriers','unit',null,0,2],
+['Sanitation & Hygiene','Camping toilet','unit',null,0,1],
+['Sanitation & Hygiene','Toilet liners / strong bags','roll',null,0,2],
+['Sanitation & Hygiene','Cat litter / absorbent (toilet + cats)','bag',null,0,2],
+['Sanitation & Hygiene','Sawdust (untreated)','bag',null,0,2],
+['Sanitation & Hygiene','Wheelie bin for waste','unit',null,0,1],
+['Sanitation & Hygiene','Toilet roll','roll',null,0,12],
+['Sanitation & Hygiene','Wet wipes','pack',null,0,4],
+['Sanitation & Hygiene','Bleach / disinfectant','bottle',null,0,1],
+['Sanitation & Hygiene','Hand soap','bar',null,0,3],
+['Sanitation & Hygiene','Heavy-duty bin bags','roll',null,0,2],
+['Sanitation & Hygiene','Toothpaste & toothbrushes','set',null,0,1],
+['Sanitation & Hygiene','Sanitary products','pack',null,0,0],
+['Warmth & Shelter','Sleeping bags','unit',null,0,4],
+['Warmth & Shelter','Blankets / spare duvets','unit',null,0,4],
+['Warmth & Shelter','Thermal layers','set',null,0,4],
+['Warmth & Shelter','Hot water bottles','unit',null,0,3],
+['Warmth & Shelter','Hats, gloves, warm socks','set',null,0,4],
+['Warmth & Shelter','Emergency foil blankets','unit',null,0,4],
+['Tools & Kit','Water filter (gravity / pump)','unit',null,0,1],
+['Tools & Kit','Water purification tablets','pack',null,0,2],
+['Tools & Kit','Pots, kettle & utensils for the stove','set',null,0,1],
+['Tools & Kit','Manual can opener','unit',null,0,2],
+['Tools & Kit','Multi-tool / knife','unit',null,0,1],
+['Tools & Kit','Duct tape','roll',null,0,1],
+['Tools & Kit','Carbon monoxide alarm (battery)','unit',null,0,1],
+['Tools & Kit','Fire blanket / extinguisher','unit',null,0,1],
+['Tools & Kit','Paper maps of the local area','unit',null,0,1],
+['Tools & Kit','Grab bags packed (one each)','bag',null,0,4,'Matters most because you rely on public transport / walking'],
+['Tools & Kit','Notebook & pens (outage log)','set',null,0,1],
+['Tools & Kit','Games, books, cards (morale)','set',null,0,1],
+['Documents & Cash','Cash in small notes','£',null,0,0,'Card readers fail in outages. Do not record account numbers anywhere in this app.'],
+['Documents & Cash','Paper copies of key documents (ID, tenancy, insurance, medical info)','folder',null,0,1,'Where is it kept?'],
+['Documents & Cash','USB stick with scans of documents','unit',null,0,1],
+['Documents & Cash','Printed contacts sheet','copy',null,0,2],
+['Documents & Cash','This binder, printed','copy',null,0,2],
+['Growing & Trade','Vegetable & salad seed packets','packet',null,0,10,'Peas, beans, kale, beetroot, carrots, salad, radish, spring onion. Check sow-by dates.'],
+['Growing & Trade','Seed potatoes (chit Feb–Mar)','kg',null,0,0],
+['Growing & Trade','Grow bags / large pots','unit',null,0,6],
+['Growing & Trade','Compost','bag',null,0,3],
+['Growing & Trade','Sprouting seeds + jars','set',null,0,2,'Seeds sold for sprouting only'],
+['Growing & Trade','Hand trowel, watering can','set',null,0,1],
+['Growing & Trade','Trade: salt / sugar (spare)','kg',null,0,0],
+['Growing & Trade','Trade: tea / coffee (spare)','pack',null,0,0],
+['Growing & Trade','Trade: soap bars (spare)','bar',null,0,0],
+['Growing & Trade','Trade: lighters / matches (spare)','unit',null,0,0],
+['Growing & Trade','Trade: batteries (spare)','pack',null,0,0],
+['Growing & Trade','Trade: jam / honey jars','jar',null,0,0],
+['Growing & Trade','Trade: toothbrushes / wet wipes','pack',null,0,0],
+['Growing & Trade','Trade: sewing kit','kit',null,0,0],
+['Growing & Trade','Trade: seeds / seedlings to swap','packet',null,0,0]
+];
+
+/* ---------- scenario plans ---------- */
+const PLANS=[
+{id:'power',icon:'⚡',name:'Power cut',intro:'Your home is all-electric: no hob, no heating, no hot water. Cooking is by camping stove – outdoors only.',phases:[
+ {t:'First hour',items:[
+  'Check if it is only your home (trip switch / neighbours). Report and check status on 105 (free).',
+  'Start the Power outage clock on the Dashboard.',
+  'Unplug or switch off the electric hob, oven, heaters and anything that could restart unattended.',
+  'Torches / lanterns out. Avoid candles; if used, never unattended, never near the kids or cats.',
+  'Keep fridge and freezer doors CLOSED. Check phone / power bank levels.',
+  'Switch phones to low-power mode. Choose ONE comms phone to keep on.',
+  'Check on vulnerable neighbours when safe.']},
+ {t:'First day',items:[
+  'Eat from the fridge first (perishables are only safe about 4 hours after power loss).',
+  'Then plan freezer food: a full freezer holds ~48h unopened, half-full ~24h. Cook what thaws.',
+  'Set up the warm room: one small interior room, doors shut, curtains closed, sleeping bags and blankets in.',
+  'Cook ONLY outdoors or in a very well ventilated open space (carbon monoxide). Test the CO alarm.',
+  'Fill kettles, pans and containers with water as a precaution.',
+  'Agree radio / phone check times (e.g. 8am, 12pm, 6pm) to save battery.',
+  'Make sure the cats have warmth, food, water and a litter tray.']},
+ {t:'First week',items:[
+  'Review days-of-supply on the Dashboard every morning and choose Normal / Reduced / Strict mode.',
+  'Keep the outage log on paper (what was used: gas, water, power bank charge).',
+  'Recharge power banks from any solar charger in daylight; rotate who gets charging priority.',
+  'Move to shelf-stable foods. Keep a hot meal and hot drink daily for morale and warmth.',
+  'Keep sanitation going (camping toilet routine, hand washing).']},
+ {t:'Beyond a week',items:[
+  'Work out the longer-term plan: fuel per day vs canisters left, how to reduce cooking time.',
+  'Pool resources with neighbours where sensible (cooking, warmth, information).',
+  'Decide whether to relocate to a shelter / relatives if heating is a risk for the youngest or the cats.']}]},
+{id:'water',icon:'💧',name:'Water loss',intro:'Fill first, ration second. Drinking and cooking come before washing and flushing.',phases:[
+ {t:'First hour',items:[
+  'Check neighbours / water company site or phone line to confirm it is not just your home.',
+  'Fill kettles, pans, bath bladders, bottles, buckets while there is any pressure.',
+  'If the hot water cylinder may drain, check your type and switch off the immersion heater to avoid damage.',
+  'Start the Water outage clock on the Dashboard.',
+  'Stop unnecessary flushing; switch to the camping toilet if supply looks like it will be off for long.',
+  'Know where the stopcock is (see Info) and shut it if you suspect contamination or burst pipes.']},
+ {t:'First day',items:[
+  'Ration: about 3–4 L per person per day (drinking + cooking + minimum hygiene). Kids and cats first.',
+  'Treat any unsure water: filter cloudy water, then rolling boil for 1 minute (or filter/tablets as backup).',
+  'Use wet wipes, hand sanitiser and minimal washing water; keep washing-up water to re-use for flushing.',
+  'Collect rainwater (wash/flush use only unless treated). Never drink floodwater.',
+  'Contact the water company about alternative supplies (bowsers / bottled water stations).']},
+ {t:'First week',items:[
+  'Log litres used per day against the Dashboard days-of-supply.',
+  'Pick up emergency supplies from official collection points when available (plan the walking route).',
+  'Keep sanitation strict: handwashing before food and after the toilet.']},
+ {t:'Beyond a week',items:[
+  'Identify a reliable treated water source within walking distance and the containers to carry it.',
+  'Consider relocating the most vulnerable people if supply is not restored.']}]},
+{id:'comms',icon:'📡',name:'Internet / phone down',intro:'Assume the mobile network and broadband are gone. Paper beats screens here.',phases:[
+ {t:'Right away',items:[
+  'Check the router and your own phone signal; check a neighbour to see if it is wider.',
+  'Remember 999 / 112 works on any available mobile network even if yours is down.',
+  'If you registered for emergency SMS, you can text 999 when calls fail (register BEFORE the emergency: text REGISTER to 999).',
+  'Switch to low-power mode and offline maps. Keep one phone as the comms phone.',
+  'Tune the radio to local news and write the working frequency in the Info tab.']},
+ {t:'First day',items:[
+  'Use the agreed check-in times and meeting points (see Info). Contact list on paper.',
+  'Card payments may fail: use cash for small purchases.',
+  'Do not rely on VoIP / digital landlines during a power cut.',
+  'Share information with neighbours; avoid spreading unverified rumours.']},
+ {t:'First week',items:[
+  'Keep a paper noticeboard / log of information from radio and official sources.',
+  'Plan how the family gets to school, work, or each other without phones or transport.']}]},
+{id:'supply',icon:'🛒',name:'Shops empty / supply chain',intro:'Slow, steady use of what you hold. The Dashboard rationing modes stretch your days.',phases:[
+ {t:'Days 1–3',items:[
+  'Do not panic-buy. Check the Dashboard days-of-supply and the Gaps tab.',
+  'Use perishable and freezer food first; keep shelf-stable stock for later.',
+  'Switch to Reduced mode if supply of anything is under your 28-day target.',
+  'Set a household rule on sharing and trading with neighbours.']},
+ {t:'Weeks 1–4',items:[
+  'Cook larger batches and use thermal (hay-box) cooking to save fuel.',
+  'Keep kids and anyone unwell fully fed first; reduce adult portions in Strict mode if needed.',
+  'Check expiry dates weekly; eat soon-to-expire food first.',
+  'Replace what you can safely; record purchases in Stock.',
+  'Note items running low in the Gaps tab and look for substitutes.']},
+ {t:'Month 2+',items:[
+  'Think longer term: sprouting seeds, container growing, preserving surplus safely.',
+  'Plan fuel for cooking at a lower daily rate, and a trade list of surplus items.',
+  'Review morale and health; add routines for the children (jobs, schooling, games).']}]},
+{id:'long',icon:'🗓',name:'Long term (weeks to months)',intro:'For outages that run past the first fortnight. The aim is a sustainable routine: fewer resources used per day, a repeatable water source, and clear decision points.',phases:[
+ {t:'Weeks 2–4: settle into a routine',items:[
+  'Pick a weekly review day: update Stock, check days-of-supply, choose Normal / Reduced / Strict for the coming week.',
+  'Fuel budget: divide canisters by stove-hours per day. Cut to the minimum (one hot meal plus hot drinks, thermal cooking, lids on).',
+  'Water: secure a repeatable treated source, a carrying routine (who, when, which containers) and a daily litres log.',
+  'Food: plan menus from stock to meet daily kcal for each person; keep fats and protein; eat soon-to-expire food first.',
+  'Start sprouting lentils / beans (seeds sold for sprouting) and keep multivitamins going.',
+  'Sanitation: check wheelie bin capacity and lid, pests, handwashing supplies and litter / sawdust stock.',
+  'Health: check regular medicines supply; watch for dehydration, hypothermia, stomach illness, low mood. Keep routines for the children.',
+  'Power: set a charging schedule (comms phone first), use solar when possible.',
+  'Community: pool information and chores with neighbours; agree sharing rules for food and goods you can spare without putting your own supply at risk.']},
+ {t:'Months 1–3: sustain',items:[
+  'Growing: winter – sprouting and indoor microgreens on a window sill; from late winter / spring – salad leaves, potatoes in bags, peas, beans, herbs in containers. Save and store seed packets cool and dry.',
+  'Water: set up rainwater collection (butts, clean sheets, gutters) for washing and flushing; treat before any drinking.',
+  'Warmth: keep one warm room; never use BBQs, charcoal or camping stoves indoors; check the CO alarm battery monthly.',
+  'Trade and skills: list what you can offer (cooking, repairs, childcare, device charging) and what you need.',
+  'Cash and records: keep paper records of anything lent, borrowed or traded; use cash where cards fail.',
+  'Medical: plan for prescription gaps (pharmacy / GP / community services) before you run out, not after.',
+  'Security: be sensible and low-key, do not advertise stock, lock up at night, agree visitor rules, work with neighbours.',
+  'Write the relocation triggers down (heating failure, no safe water, serious illness, safety risk) and where you would go, how, and who goes first.']},
+ {t:'3 months and beyond: decide and recover',items:[
+  'Review the plan as a household: stay, relocate, or split (children and cats first).',
+  'If you relocate: grab bags, route and timings, cat carriers, a note on the door, and tell someone where you are going.',
+  'Rebuild supply: local producers, community food schemes, bulk purchases when shops reopen; restock the lowest tier first.',
+  'When services return: run taps until clear, check water advice before drinking, discard unsafe food, re-test appliances, wash and sanitise.',
+  'Hold an after-action review: what failed, what you ran out of, what to buy or change. Update this app and reprint the binder.']}]}
+];
+
+/* ---------- guides ---------- */
+const GUIDES=[
+{t:'Water: how much, storing, treating',h:`<ul>
+<li><b>Plan for about 3–4 litres per person per day</b> for drinking, cooking and basic hygiene. Bare drinking minimum is around 2 L; more for children in warmth, illness or heavy activity.</li>
+<li><b>Store</b> in clean, food-grade containers, in a cool dark place, labelled with a date. Re-fill and rotate roughly every 6 months.</li>
+<li><b>Use order:</b> drinking → cooking → hygiene → flushing.</li>
+<li><b>When supply fails</b>, fill everything first. Water left in pipes can be drawn from the lowest tap.</li>
+<li><b>Treat doubtful water:</b> let it settle and filter through clean cloth, then bring to a rolling boil for at least 1 minute. A filter or tablets (follow the packet) are backups.</li>
+<li>Rain or river water is for washing and flushing unless treated. Never drink floodwater.</li></ul>`},
+{t:'Food safety in a power cut',h:`<ul>
+<li>Keep fridge and freezer doors closed.</li>
+<li><b>Fridge:</b> perishable food is generally safe for about 4 hours without power; after that, throw out meat, fish, dairy and cooked leftovers.</li>
+<li><b>Freezer:</b> about 48 hours if full and unopened; about 24 hours if half-full.</li>
+<li><b>Order of eating:</b> fridge perishables → freezer food as it thaws → shelf-stable food.</li>
+<li>Cook thawed food promptly. Do not refreeze food that has fully thawed.</li>
+<li><b>When in doubt, throw it out.</b></li></ul>`},
+{t:'Cooking safely with a camping stove (carbon monoxide!)',h:`<ul>
+<li><b>Never use a camping stove, BBQ, gas heater or generator indoors, in a tent, garage, or any enclosed space.</b> They produce carbon monoxide, which is invisible and can kill. Use outdoors in a sheltered, open spot away from doors, windows and vents.</li>
+<li>Keep a battery CO alarm working. Headache, dizziness, nausea or collapse → get into fresh air and call 999.</li>
+<li>Keep canisters away from heat and flame; never change a canister near a flame; never leave the stove unattended; keep kids and cats clear.</li>
+<li><b>Save fuel:</b> lids on pans; soak rice, lentils and pasta before cooking; one-pot meals; boil only what you need; use a windshield.</li>
+<li><b>Thermal (hay-box) cooking:</b> bring food to the boil for a few minutes, then wrap the lidded pan in blankets or a box of insulation for 1–2 hours to finish cooking without fuel.</li></ul>`},
+{t:'Sanitation: camping toilet routine',h:`<ul>
+<li>Line the toilet with a strong bag. After each use add absorbent (cat litter or untreated sawdust) to reduce smell and liquid.</li>
+<li>Tie off the bag when about half full, double-bag, and keep it in the lidded wheelie bin, away from the house, water and food areas.</li>
+<li><b>Handwashing is the most important thing:</b> soap and water, or alcohol sanitiser (60%+), or wipes when water is short. Always before food and after the toilet.</li>
+<li>If the drains work, you can flush by pouring a bucket of used (grey) water quickly into the bowl. If drains are blocked or flooded, do not.</li>
+<li>Do not bury waste near water sources. When services return, follow your council's guidance on disposal.</li>
+<li>Cat litter does double duty: stock enough for both the cats and the human toilets.</li></ul>`},
+{t:'Staying warm in an all-electric home',h:`<ul>
+<li><b>Shrink the heated space:</b> one small interior room, doors closed, curtains shut at dusk, blankets over doorways and windows, draught-proof gaps.</li>
+<li>Layers (thermal base, wool), hats indoors, insulate from the floor, and sleep together in sleeping bags.</li>
+<li>Hot water bottles filled with water boiled on the stove (careful with the youngest).</li>
+<li>Regular food and warm drinks; gentle movement.</li>
+<li><b>Hypothermia warning signs:</b> shivering that will not stop, confusion, slurred speech, drowsiness. Young children and older people are most at risk. Call 111 or 999.</li>
+<li>No BBQs or charcoal indoors. Candles are a fire risk.</li></ul>`},
+{t:'Stretching food and the freezer meat plan',h:`<ul>
+<li><b>Use freezer meat first</b> by cooking it as it thaws (days 1–3). That is the safest plan.</li>
+<li>Salt-curing and honey are <b>not</b> a reliable way to keep meat safe unless done properly. Honey alone does not preserve raw meat. If you want to cure, follow a tested recipe from a reputable source (for example, the US National Center for Home Food Preservation) and print it into this binder in advance.</li>
+<li>Eat what you store and store what you eat; first in, first out.</li>
+<li>Sprouting lentils or beans (use seeds sold for sprouting, rinse twice a day) adds fresh food; cook them for small children.</li>
+<li>Keep a multivitamin supply for long outages.</li></ul>`},
+{t:'Power and communications',h:`<ul>
+<li>Low-power mode, airplane mode, low brightness, close apps. One comms phone on, others off.</li>
+<li>A power bank's mAh × 3.7 ÷ 1000 ≈ Wh. A phone battery is roughly 12–18 Wh.</li>
+<li>999 / 112 can use any network. Register for emergency SMS now: text REGISTER to 999 and follow the reply.</li>
+<li>Download offline maps for your area on every phone while you have internet.</li>
+<li>Agree check-in times, meeting points and who collects the children. Write them in the Info tab and print the binder.</li>
+<li>Digital (broadband) landlines stop in a power cut.</li></ul>`},
+{t:'Rationing and morale',h:`<ul>
+<li>Use Normal / Reduced / Strict in the header. Decide as a household and review every few days.</li>
+<li>Growing children and anyone unwell eat properly first; reduce adult portions first.</li>
+<li>One hot meal a day and regular routines (waking, jobs, games, reading) protect everyone's mood.</li>
+<li>Track what you use on paper (see log sheets in the binder) and compare with the Dashboard.</li></ul>`},
+{t:'First aid and medicines',h:`<ul>
+<li>Keep an up-to-date printed first-aid guide from St John Ambulance or the British Red Cross in the binder.</li>
+<li>Keep a paper list of regular medicines, doses and allergies. Do not improvise medication.</li>
+<li>NHS 111 for urgent advice (if the network is up); 999 for emergencies.</li></ul>`},
+{t:'Leaving home on foot or by public transport',h:`<ul>
+<li>With no car, transport may stop. Know the walking route to your nearest shelter / community centre and to family.</li>
+<li>Grab bags: water, snacks, torch, power bank, warm layers, documents, cash, medicines, cat carrier details.</li>
+<li>Tell someone where you are going; leave a note on the door; take the cats if possible.</li></ul>`},
+{t:'Long term: food, growing and sprouting',h:`<ul>
+<li><b>Work from calories:</b> the Dashboard counts kcal per day. Balance staples (rice, pasta, oats, flour) with fats, protein (pulses, tins, peanut butter) and some vitamin C or multivitamins.</li>
+<li><b>Sprouting:</b> use seeds sold for sprouting, soak overnight, rinse twice a day in clean water; ready in 2–5 days. Cook sprouts for small children.</li>
+<li><b>Containers:</b> salad leaves, herbs, radishes and spring onions grow in windowsill pots; potatoes, peas and beans in grow bags from spring. Use compost or soil, and stored water for the plants if needed.</li>
+<li>Store seed packets cool, dry and labelled with the sow-by date.</li>
+<li>Growing is a supplement and a morale boost, not a replacement for your stored food in the first months.</li></ul>`},
+{t:'Long term: water, fuel and heat',h:`<ul>
+<li><b>Water:</b> one household water routine: collect, filter, boil, store, label. Treat all collected water before drinking. Plan carrying: containers with handles, a sack trolley or rucksack for a walk from home.</li>
+<li><b>Rain:</b> clean tubs and sheets work for washing and flushing; do not drink untreated rain from roofs.</li>
+<li><b>Fuel:</b> divide canisters by hours of use; cook once, keep food hot in insulation; soak grains and pulses; boil only what you need.</li>
+<li><b>Heat:</b> shrink the heated space; layers and sleeping bags beat heating a whole house. Never burn fuel indoors without proper ventilation and a working CO alarm.</li></ul>`},
+{t:'Long term: health, community and decisions',h:`<ul>
+<li><b>Health:</b> keep medicines in date, plan prescription gaps early, keep clean routines, watch for dehydration, hypothermia and stomach illness; seek help via 999 / 111 / local health services when available.</li>
+<li><b>Community:</b> cooperation with neighbours (sharing information, tools, skills, checking on vulnerable people) is safer and stronger than going it alone. Decide in advance what you can share without risking your own household.</li>
+<li><b>Security:</b> stay low-key, do not advertise stock, lock up at night, agree visitor rules.</li>
+<li><b>Decision points:</b> write down the conditions under which you would relocate, where to, who goes first and what to take. Review them weekly.</li>
+<li><b>Recovery:</b> when services return, flush taps until clear, follow official water advice, throw out unsafe food, restock the lowest tier first and learn from what ran out.</li></ul>`},
+{t:'Growing calendar: when to sow, plant and harvest (UK)',h:`<p class="small">Typical dates for mild coastal Cornwall. Inland, high or frosty spots run 2–4 weeks later. Check the packet. Last frost is often around late March to April near the coast.</p>
+<table><tr><th>Month</th><th>Sow / plant</th><th>Harvest</th></tr>
+<tr><td>Dec–Jan</td><td>Plan and order or save seeds; sprouting and microgreens on a window sill; garlic and broad beans if the ground is workable.</td><td>Sprouts and microgreens (1–3 weeks); kale, leeks, parsnips, winter cabbage from the ground.</td></tr>
+<tr><td>Feb</td><td>Chit seed potatoes (sit them in egg boxes in the light); sow onions, chillies and broad beans under cover.</td><td>Kale, leeks, winter greens; sprouts.</td></tr>
+<tr><td>Mar</td><td>Peas, broad beans, spinach, lettuce, radish under cover or outdoors if mild; first early potatoes mid to late March in bags or ground; tomatoes indoors.</td><td>Spring greens; rhubarb; nettle tops and wild garlic (identify carefully).</td></tr>
+<tr><td>Apr</td><td>Potatoes (maincrop), carrots, beetroot, parsnips, kale, spring onions, salad, peas.</td><td>Salad leaves from earlier sowings; radish (4–6 weeks from sowing).</td></tr>
+<tr><td>May</td><td>French and runner beans, courgettes, squash and sweetcorn after the last frost; plant out tomatoes; sow successions of salad, beetroot, carrots.</td><td>Salad, radish, spinach, early peas and broad beans (late May on).</td></tr>
+<tr><td>Jun–Jul</td><td>Sow kale, cabbage, leeks for autumn and winter; more beetroot, carrots, salad.</td><td>Early potatoes (about 10–12 weeks after planting), peas, broad beans, courgettes, salad, strawberries.</td></tr>
+<tr><td>Aug–Sep</td><td>Spring cabbage, winter salad, green manure.</td><td>Maincrop potatoes, beans, courgettes, squash, tomatoes, onions (dry and store), blackberries.</td></tr>
+<tr><td>Oct–Nov</td><td>Garlic, overwintering onions, broad beans; fruit trees if you have a place for them.</td><td>Squash, potatoes (lift and store dark and cool), apples, kale, leeks, parsnips.</td></tr></table>
+<ul><li><b>Fast wins:</b> sprouts (2–5 days), microgreens and pea shoots (1–3 weeks), cut-and-come-again salad (3–8 weeks), radish (4–6 weeks).</li>
+<li><b>Calories:</b> potatoes, beans, peas and squash give the most food per pot; leafy crops give vitamins and morale.</li>
+<li>Keep seed packets, grow bags, compost and a hand trowel in Stock under Growing &amp; Trade so you can start without shops.</li></ul>`},
+{t:'Finding food without shops',h:`<ul>
+<li><b>Direct from producers:</b> local farms, market gardeners, dairies, egg and milk sellers, and smallholdings. Offer cash, labour or goods. Write contacts in Info before you need them.</li>
+<li><b>Community sources:</b> allotments and community gardens, community fridges and food banks, churches and village halls, schools, and the council's emergency feeding points. Share your own surplus if you can without risking your own supply.</li>
+<li><b>Neighbours:</b> swap surplus garden produce, eggs, baking and preserved food. Agree fair swaps rather than hoarding or free-for-all.</li>
+<li><b>Gleaning:</b> only with the farmer's or landowner's permission; never take from private land without asking.</li>
+<li><b>Foraging (only if you are certain of the identification):</b> nettle tops (cook), wild garlic in spring (beware lookalikes, check the smell), blackberries in late summer, hazelnuts in autumn, elderberries (cook, never raw), edible seaweeds such as laver (dulse) on clean shores. <b>Never eat any plant, fungus or shellfish you cannot identify with absolute certainty.</b> Do not eat shellfish unless local advice says it is safe; they can carry toxins and sewage bacteria. Wash and cook foraged food. Take a trusted printed field guide.</li>
+<li><b>Fishing from the shore</b> can add protein: check local rules, weather, tide and safety, and never go alone.</li>
+<li><b>Preserve the surplus:</b> dry, pickle, ferment or jam using tested recipes, and keep records.</li></ul>`},
+{t:'Trade and barter: what to gather',h:`<ul>
+<li><b>Principle:</b> mutual aid first, trade second. Never trade away essentials your own household needs, and keep your reserves private.</li>
+<li><b>Small, durable, universally useful goods:</b> salt, sugar, tea and coffee, cooking oil, spices, honey or jam, flour and yeast.</li>
+<li><b>Hygiene and household:</b> soap bars, toothbrushes and toothpaste, wet wipes, sanitary products, nappies, bin bags, toilet roll.</li>
+<li><b>Light and heat:</b> lighters and matches, batteries, candles, gas canisters (keep your own supply first; they are a fire risk to store in quantity).</li>
+<li><b>Health basics:</b> over-the-counter pain relief and plasters (nothing prescription, nothing you cannot vouch for).</li>
+<li><b>Pet supplies:</b> cat food and litter are valuable to other pet owners.</li>
+<li><b>Growing:</b> seed packets, seedlings, young plants, compost, grow bags.</li>
+<li><b>Skills and services:</b> phone and power-bank charging, minor repairs, sewing, first aid, childcare, cooking and baking, haircuts, information from the radio, tech help, carrying water.</li>
+<li><b>Fair deal checklist:</b> agree in advance, swap in daylight, trade near home or in public, keep a written record, never trade anything unsafe.</li></ul>`}
+];
+
+/* ---------- info / contacts defaults ---------- */
+const INFO_SEED=[
+['Emergency (UK)','Police / fire / ambulance','999 or 112'],
+['Emergency (UK)','Power cut line','105 (free)'],
+['Emergency (UK)','NHS urgent advice','111'],
+['Emergency (UK)','Police non-emergency','101'],
+['Emergency (UK)','Gas emergency (national)','0800 111 999'],
+['Local services','Water company + emergency number',''],
+['Local services','Council',''],
+['Local services','Landlord / housing association repairs line',''],
+['Local services','GP / pharmacy',''],
+['Local services','Vet',''],
+['Local services','Schools',''],
+['Local services','Local radio station + frequency that works',''],
+['Local services','Nearest shelter / community centre',''],
+['Local services','Nearest water source (treat before use)',''],
+['Food sources','Nearest farm / farm shop / dairy / market gardener',''],
+['Food sources','Nearest allotment or community garden',''],
+['Food sources','Community fridge / food bank / pantry',''],
+['Food sources','Neighbours who grow, keep hens or bake',''],
+['Food sources','Safe foraging spots and field guide location',''],
+['Home','Stopcock location',''],
+['Home','Electrics consumer unit location',''],
+['Home','Where emergency stock is kept',''],
+['Home','Where documents and cash are kept',''],
+['Family plan','Meeting point 1 (near home)',''],
+['Family plan','Meeting point 2 (away from home)',''],
+['Family plan','Daily radio / phone check-in times',''],
+['Family plan','Who collects the children',''],
+['People','Neighbour 1',''],
+['People','Neighbour 2',''],
+['People','Family contact 1',''],
+['People','Family contact 2','']
+];
+
+/* ---------- state ---------- */
+function freshState(){
+ return {v:1,
+  settings:{people:[{id:uid(),name:'Adult 1',kcal:2200,water:4},{id:uid(),name:'Adult 2',kcal:2200,water:4},{id:uid(),name:'Teen',kcal:2500,water:4},{id:uid(),name:'Child',kcal:1500,water:3}],
+   cats:2,catMeals:2,cookHrs:1.5,powerWh:100,mode:'normal',modes:{normal:1,reduced:0.75,strict:0.5},tiers:[7,28,90],tier:7},
+  items:SEED.map(r=>({id:uid(),cat:r[0],name:r[1],unit:r[2],res:r[3]||'',val:r[4]||0,min:r[5]||0,notes:r[6]||'',qty:0,exp:'',loc:''})),
+  checks:{},info:INFO_SEED.map(r=>({id:uid(),group:r[0],label:r[1],value:r[2]})),
+  outages:{power:null,water:null,comms:null,supply:null},lastExport:null,savedAt:null};
+}
+let S,memOnly=false,loadedFresh=false,ready=false,persisted=null;
+function load(){
+ try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);if(o&&o.items&&o.settings)return o}}catch(e){memOnly=true}
+ loadedFresh=true;return freshState();
+}
+const IDB={db:null,open(){return new Promise((res,rej)=>{try{const r=indexedDB.open('hr',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})},
+ async put(v){try{this.db=this.db||await this.open();this.db.transaction('kv','readwrite').objectStore('kv').put(v,'state')}catch(e){}},
+ async get(){try{this.db=this.db||await this.open();return await new Promise(res=>{const r=this.db.transaction('kv').objectStore('kv').get('state');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)})}catch(e){return null}}};
+function save(quiet){
+ S.savedAt=Date.now();if(!quiet)S.changes=(S.changes||0)+1;
+ const json=JSON.stringify(S);
+ try{localStorage.setItem(KEY,json);memOnly=false}catch(e){memOnly=true}
+ if(ready)IDB.put(JSON.parse(json));
+ const bk=$('#bk');if(bk){if((S.changes||0)>0){bk.style.display='';bk.textContent='⬇ Backup ('+S.changes+')'}else bk.style.display='none'}
+ const el=$('#saved');
+ if(el)el.textContent=memOnly?'⚠ not saving – export!':'Saved '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+}
+S=load();
+if(!S.settings.tiers)S.settings.tiers=[7,28,90];
+
+/* ---------- maths ---------- */
+function demand(){
+ const s=S.settings,m=s.modes[s.mode]||1;
+ return {kcal:s.people.reduce((a,p)=>a+(+p.kcal||0),0)*m,
+  water:s.people.reduce((a,p)=>a+(+p.water||0),0)*m,
+  cook:(+s.cookHrs||0)*m,power:+s.powerWh||0,pet:(+s.cats||0)*(+s.catMeals||0)};
+}
+function supply(){
+ const o={kcal:0,water:0,cook:0,power:0,pet:0};
+ for(const it of S.items){
+  if(!it.res||!RES[it.res])continue;
+  const d=daysTo(it.exp);if(d!==null&&d<0)continue; // expired = not counted
+  o[it.res]+=(+it.qty||0)*(+it.val||0);
+ }
+ return o;
+}
+const daysOf=(sup,dem,k)=>dem[k]>0?sup[k]/dem[k]:Infinity;
+const fmtDays=d=>!isFinite(d)?'∞':d>=1000?'999+':d<10?fmt1(d):fmt(d);
+function cls(d,tier){return d<3?'c-bad':d<tier?'c-warn':'c-ok'}
+function barPct(d,t){
+ if(!isFinite(d))return 100;const pts=[0].concat(t);
+ for(let i=1;i<pts.length;i++){if(d<=pts[i])return((i-1)+(d-pts[i-1])/(pts[i]-pts[i-1]))/t.length*100}
+ return 100;
+}
+function lowItems(){return S.items.filter(i=>(+i.min||0)>0&&(+i.qty||0)<(+i.min||0))}
+function expiryInfo(){
+ const exp=[],soon=[];
+ for(const i of S.items){const d=daysTo(i.exp);if(d===null||!(+i.qty>0))continue;if(d<0)exp.push(i);else if(d<=60)soon.push(i)}
+ return {exp,soon};
+}
+
+/* ---------- ui state ---------- */
+const UI={view:'dash',q:'',cat:'',sort:'cat',plan:'power',gapTier:null};
+const TABS=[['dash','📊 Dashboard'],['stock','📦 Stock'],['gaps','🛒 Gaps'],['plans','📋 Plans'],['guides','📖 Guides'],['info','ℹ️ Info'],['binder','🖨 Binder'],['data','⚙️ Data']];
+function setView(v){UI.view=v;try{history.replaceState(null,'','#'+v)}catch(e){}render()}
+function renderTabs(){$('#tabs').innerHTML=TABS.map(t=>`<button data-act="tab" data-v="${t[0]}" class="${UI.view===t[0]?'on':''}">${t[1]}</button>`).join('')}
+function render(){
+ renderTabs();$('#modeSel').value=S.settings.mode;
+ const V={dash:vDash,stock:vStock,gaps:vGaps,plans:vPlans,guides:vGuides,info:vInfo,binder:vBinder,data:vData};
+ $('#view').innerHTML=(V[UI.view]||vDash)();
+ if(UI.view==='dash')renderOutages();
+ if(UI.view==='stock')renderStockList();
+ window.scrollTo(0,0);
+}
+function toast(msg){const t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
+
+/* ---------- dashboard ---------- */
+const OUTAGES=[['power','⚡ Power'],['water','💧 Water'],['comms','📡 Internet / phone'],['supply','🛒 Shops']];
+function vDash(){
+ const d=demand(),sp=supply(),t=S.settings.tiers,tier=S.settings.tier;
+ const totalQty=S.items.reduce((a,i)=>a+(+i.qty||0),0);
+ const modeName={normal:'Normal',reduced:'Reduced',strict:'Strict'}[S.settings.mode];
+ let weakest=null;
+ const cards=RK.map(k=>{
+  const days=daysOf(sp,d,k);if(isFinite(days)&&(!weakest||days<weakest.days))weakest={k,days};
+  const target=tier*d[k],short=Math.max(0,target-sp[k]);
+  const c=cls(days,tier);
+  return `<div class="card"><div class="sub">${RES[k].icon} ${RES[k].name}</div>
+  <div class="big ${c}">${fmtDays(days)}<span>days</span></div>
+  <div class="bar"><i style="width:${barPct(days,t)}%;background:var(--${c==='c-ok'?'ok':c==='c-warn'?'warn':'bad'})"></i>${t.map((x,i)=>`<b style="left:${(i+1)/t.length*100-0.4}%"></b>`).join('')}</div>
+  <div class="ticks">${t.map(x=>`<span>${x}d</span>`).join('')}</div>
+  <div class="sub" style="margin-top:6px">Have ${fmt(sp[k])} ${RES[k].unit} · use ${isFinite(d[k])?fmt1(d[k]):'0'}/day (${modeName})</div>
+  <div class="sub">${short>0?`<span class="c-warn">Short of ${tier}-day target by ${fmt(short)} ${RES[k].unit}</span>`:`<span class="c-ok">✓ ${tier}-day target met</span>`}</div></div>`;
+ }).join('');
+ const ex=expiryInfo(),low=lowItems();
+ const alerts=[];
+ if(totalQty===0)alerts.push(`<div class="alert">👋 <b>First run:</b> open <b>📦 Stock</b>, enter what you actually hold (quantities start at 0), then adjust <b>⚙️ Data</b> to match your household. Delete anything you don't want.</div>`);
+ if(memOnly)alerts.push(`<div class="alert bad">⚠️ This browser is not saving data. <b>Export a backup</b> from the Data tab after every change session.</div>`);
+ if(ex.exp.length)alerts.push(`<div class="alert bad"><b>${ex.exp.length} expired</b> (not counted): ${esc(ex.exp.slice(0,6).map(i=>i.name).join(', '))}${ex.exp.length>6?'…':''}</div>`);
+ if(ex.soon.length)alerts.push(`<div class="alert"><b>${ex.soon.length} expiring within 60 days</b> – use first: ${esc(ex.soon.slice(0,6).map(i=>i.name).join(', '))}${ex.soon.length>6?'…':''}</div>`);
+ if(low.length)alerts.push(`<div class="alert">${low.length} item${low.length>1?'s':''} below minimum – see <a href="#gaps" data-act="tab" data-v="gaps" style="color:var(--acc)">Gaps</a>.</div>`);
+ const lastEx=S.lastExport?Math.floor((Date.now()-S.lastExport)/86400000):null;
+ if(totalQty>0&&(lastEx===null||lastEx>14))alerts.push(`<div class="alert">💾 ${lastEx===null?'No backup exported yet.':`Last backup ${lastEx} days ago.`} Export one on the Data tab, then copy it to your second device.</div>`);
+ return `<h2>Days of supply</h2>
+ <div class="sub">Mode: <b>${modeName}</b> · expired items are not counted · target tier:</div>
+ <div class="chips">${t.map(x=>`<span class="chip ${x===tier?'on':''}" data-act="tier" data-v="${x}">${x} days</span>`).join('')}</div>
+ ${weakest&&weakest.days<tier?`<div class="alert ${weakest.days<3?'bad':''}">Weakest link: <b>${RES[weakest.k].name}</b> – ${fmtDays(weakest.days)} days.</div>`:''}
+ ${alerts.join('')}
+ <div class="grid">${cards}</div>
+ <h2 style="margin-top:18px">Outage clocks</h2>
+ <div class="sub">Start a clock when something fails. Power shows fridge and freezer safety deadlines.</div>
+ <div id="outages" class="grid"></div>`;
+}
+function dur(ms){const m=Math.max(0,Math.floor(ms/60000));return Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m'}
+function renderOutages(){
+ const box=$('#outages');if(!box)return;
+ box.innerHTML=OUTAGES.map(([k,label])=>{
+  const ts=S.outages[k];
+  if(!ts)return `<div class="card"><b>${label}</b><div class="sub">Not running.</div><div style="margin-top:8px"><button class="sm pri" data-act="outStart" data-k="${k}">Start clock</button></div></div>`;
+  const el=Date.now()-ts;
+  let extra='';
+  if(k==='power'){
+   const line=(lbl,h)=>{const left=ts+h*3600000-Date.now();return `<div class="sub">${lbl}: ${left>0?`<span class="c-ok">${dur(left)} left</span>`:`<span class="c-bad">past limit (${dur(-left)} ago)</span>`}</div>`};
+   extra=line('Fridge food (≈4h)',4)+line('Half-full freezer (≈24h)',24)+line('Full freezer (≈48h)',48);
+  }
+  return `<div class="card"><b>${label}</b><div class="big c-warn" style="font-size:28px">${dur(el)}</div><div class="sub">since ${new Date(ts).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'})}</div>${extra}<div style="margin-top:8px"><button class="sm" data-act="outStop" data-k="${k}">Stop clock</button></div></div>`;
+ }).join('');
+}
+setInterval(()=>{if(UI.view==='dash')renderOutages()},30000);
+
+/* ---------- stock ---------- */
+function vStock(){
+ return `<div class="row"><input id="q" placeholder="Search…" value="${esc(UI.q)}" data-chg="q">
+ <select data-chg="cat"><option value="">All categories</option>${CATS.map(c=>`<option ${UI.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select>
+ <select data-chg="sort">${[['cat','By category'],['name','By name'],['exp','Expiring first'],['low','Lowest stock first']].map(o=>`<option value="${o[0]}" ${UI.sort===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>
+ <button class="pri fit" data-act="add">+ Add item</button></div>
+ <div id="stockList" style="margin-top:8px"></div>`;
+}
+function itemRow(i){
+ const d=daysTo(i.exp);let b='';
+ if(d!==null){b+=d<0?`<span class="badge bad">expired</span>`:d<=60?`<span class="badge warn">${d}d left</span>`:''}
+ if((+i.min||0)>0&&(+i.qty||0)<(+i.min||0))b+=`<span class="badge warn">low (min ${esc(i.min)})</span>`;
+ if(i.res&&RES[i.res]){const tot=(+i.qty||0)*(+i.val||0);if(tot>0)b+=`<span class="badge ok">${fmt(tot)} ${RES[i.res].unit}</span>`}
+ const meta=[i.loc?'📍 '+i.loc:'',i.exp?'exp '+dateGB(i.exp):''].filter(Boolean).map(esc).join(' · ');
+ return `<div class="item"><div class="nm" data-act="edit" data-id="${i.id}"><b>${esc(i.name)}${b}</b><span class="sub">${meta||esc(i.cat)}</span></div>
+ <div class="qty"><button data-act="dec" data-id="${i.id}" aria-label="Decrease">−</button><span>${fmt1(+i.qty||0)}<small class="sub" style="display:block;font-size:11px;font-weight:400">${esc(i.unit)}</small></span><button data-act="inc" data-id="${i.id}" aria-label="Increase">+</button></div></div>`;
+}
+function renderStockList(){
+ const box=$('#stockList');if(!box)return;
+ let L=S.items.filter(i=>(!UI.cat||i.cat===UI.cat)&&(!UI.q||(i.name+' '+i.loc+' '+i.notes).toLowerCase().includes(UI.q.toLowerCase())));
+ const cmp={name:(a,b)=>a.name.localeCompare(b.name),exp:(a,b)=>(a.exp||'9999').localeCompare(b.exp||'9999'),low:(a,b)=>((+a.qty||0)-(+a.min||0))-((+b.qty||0)-(+b.min||0)),cat:(a,b)=>CATS.indexOf(a.cat)-CATS.indexOf(b.cat)||a.name.localeCompare(b.name)};
+ L=L.slice().sort(cmp[UI.sort]||cmp.cat);
+ if(!L.length){box.innerHTML='<div class="card sub">Nothing matches.</div>';return}
+ if(UI.sort==='cat'){
+  box.innerHTML=CATS.map(c=>{const g=L.filter(i=>i.cat===c);return g.length?`<div class="card"><h3 style="margin-top:0">${esc(c)} <span class="sub">(${g.length})</span></h3>${g.map(itemRow).join('')}</div>`:''}).join('');
+ }else box.innerHTML=`<div class="card">${L.map(itemRow).join('')}</div>`;
+}
+function openEdit(id){
+ const it=id?S.items.find(i=>i.id===id):{id:uid(),cat:UI.cat||'Food',name:'',qty:1,unit:'',res:'',val:0,exp:'',min:0,loc:'',notes:'',_new:1};
+ if(!it)return;
+ $('#modal').innerHTML=`<h2>${it._new?'Add item':'Edit item'}</h2>
+ <label>Name</label><input id="m_name" value="${esc(it.name)}">
+ <div class="row"><div><label>Category</label><select id="m_cat">${CATS.map(c=>`<option ${it.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
+ <div><label>Quantity</label><input id="m_qty" type="number" step="any" inputmode="decimal" value="${esc(it.qty)}"></div>
+ <div><label>Unit (tin, kg, bottle…)</label><input id="m_unit" value="${esc(it.unit)}"></div></div>
+ <label>Counts towards days-of-supply as…</label>
+ <select id="m_res"><option value="">Nothing – just track it</option>${RK.map(k=>`<option value="${k}" ${it.res===k?'selected':''}>${RES[k].icon} ${RES[k].name} (${RES[k].unit})</option>`).join('')}</select>
+ <div id="m_valbox"><label id="m_vallabel">Amount per unit</label><input id="m_val" type="number" step="any" inputmode="decimal" value="${esc(it.val)}"></div>
+ <div class="row"><div><label>Best before / expiry (optional)</label><input id="m_exp" type="date" value="${esc(it.exp)}"></div>
+ <div><label>Minimum to keep (alert if below)</label><input id="m_min" type="number" step="any" inputmode="decimal" value="${esc(it.min)}"></div></div>
+ <label>Where is it kept?</label><input id="m_loc" value="${esc(it.loc)}">
+ <label>Notes</label><textarea id="m_notes">${esc(it.notes)}</textarea>
+ <div class="sub" style="margin-top:6px">Tip: if the same item has different expiry dates, add separate lines for each batch.</div>
+ <div class="row" style="margin-top:12px"><button class="pri" data-act="saveItem" data-id="${it.id}" data-new="${it._new?1:0}">Save</button><button data-act="closeModal">Cancel</button>${it._new?'':`<button class="bad" data-act="delItem" data-id="${it.id}">Delete</button>`}</div>`;
+ $('#modalbg').classList.add('on');
+ syncRes();
+}
+function syncRes(){
+ const r=$('#m_res');if(!r)return;
+ $('#m_valbox').style.display=r.value?'block':'none';
+ if(r.value)$('#m_vallabel').textContent=RES[r.value].valLabel;
+}
+function saveItem(id,isNew){
+ const g=x=>$('#m_'+x).value;
+ const name=g('name').trim();if(!name){toast('Give it a name');return}
+ const rec={id,name,cat:g('cat'),unit:g('unit').trim(),qty:parseFloat(g('qty'))||0,res:g('res'),val:parseFloat(g('val'))||0,exp:g('exp'),min:parseFloat(g('min'))||0,loc:g('loc').trim(),notes:g('notes').trim()};
+ if(isNew)S.items.push(rec);else{const i=S.items.findIndex(x=>x.id===id);if(i>=0)S.items[i]=rec}
+ save();closeModal();render();
+}
+function closeModal(){$('#modalbg').classList.remove('on')}
+
+/* ---------- gaps / shopping ---------- */
+function gapData(tier){
+ const d=demand(),sp=supply(),out=[];
+ for(const k of RK){
+  const need=tier*d[k],short=need-sp[k];
+  if(short>0.5&&need>0)out.push({k,short,need,have:sp[k]});
+ }
+ return out;
+}
+function gapHint(k,short){
+ if(k==='kcal')return `≈ ${fmt1(short/3500)} kg of rice / pasta / oats`;
+ if(k==='water')return `≈ ${Math.ceil(short/2)} × 2 L bottles, or ${fmt1(short/100)} bath bladders`;
+ if(k==='cook'){const c=S.items.filter(i=>i.res==='cook'&&+i.val>0).map(i=>+i.val);const h=c.length?c.reduce((a,b)=>a+b)/c.length:1.5;return `≈ ${Math.ceil(short/h)} gas canisters`}
+ if(k==='power'){const p=S.items.filter(i=>i.res==='power'&&+i.val>0).map(i=>+i.val);const h=p.length?p.reduce((a,b)=>a+b)/p.length:37;return `≈ ${Math.ceil(short/h)} power banks, or solar charging`}
+ if(k==='pet')return `≈ ${Math.ceil(short)} pouches, or ${fmt1(short/40)} kg dry food`;
+ return '';
+}
+function vGaps(){
+ const t=S.settings.tiers,tier=UI.gapTier||S.settings.tier;
+ const g=gapData(tier),low=lowItems(),ex=expiryInfo();
+ return `<h2>Gaps &amp; shopping list</h2>
+ <div class="chips">${t.map(x=>`<span class="chip ${x===tier?'on':''}" data-act="gapTier" data-v="${x}">${x}-day target</span>`).join('')}</div>
+ <div class="sub">Uses current mode (${esc(S.settings.mode)}) and ${S.settings.people.length} people, ${S.settings.cats} cats.</div>
+ <h3>To reach ${tier} days</h3>
+ ${g.length?g.map(x=>`<div class="card"><b>${RES[x.k].icon} ${RES[x.k].name}</b> – need ${fmt(x.short)} more ${RES[x.k].unit}<div class="sub">Have ${fmt(x.have)} of ${fmt(x.need)} · ${gapHint(x.k,x.short)}</div></div>`).join(''):`<div class="alert ok">All supply targets met for ${tier} days. 🎉</div>`}
+ <h3>Below minimum</h3>
+ ${low.length?`<div class="card">${low.map(i=>`<div class="item"><div class="nm" data-act="edit" data-id="${i.id}"><b>${esc(i.name)}</b><span class="sub">${esc(i.cat)}</span></div><div class="sub">have ${fmt1(+i.qty||0)} / want ${fmt1(+i.min)} ${esc(i.unit)}</div></div>`).join('')}</div>`:'<div class="sub">Nothing below minimum.</div>'}
+ <h3>Replace or use soon</h3>
+ ${(ex.exp.length+ex.soon.length)?`<div class="card">${ex.exp.concat(ex.soon).map(i=>`<div class="item"><div class="nm" data-act="edit" data-id="${i.id}"><b>${esc(i.name)}</b><span class="sub">${esc(i.cat)}</span></div><div class="sub">${daysTo(i.exp)<0?'<span class="c-bad">expired</span>':daysTo(i.exp)+' days'} · ${dateGB(i.exp)}</div></div>`).join('')}</div>`:'<div class="sub">Nothing expiring in the next 60 days.</div>'}
+ <div style="margin-top:12px"><button data-act="copyGaps">Copy as text</button></div>`;
+}
+function gapText(tier){
+ const g=gapData(tier),low=lowItems();
+ let s=`Shopping list – ${tier}-day target (${new Date().toLocaleDateString('en-GB')})\n`;
+ g.forEach(x=>s+=`- ${RES[x.k].name}: ${fmt(x.short)} ${RES[x.k].unit} (${gapHint(x.k,x.short)})\n`);
+ low.forEach(i=>s+=`- ${i.name}: have ${fmt1(+i.qty||0)}, want ${fmt1(+i.min)} ${i.unit}\n`);
+ return s;
+}
+
+/* ---------- plans ---------- */
+function vPlans(){
+ const p=PLANS.find(x=>x.id===UI.plan)||PLANS[0];
+ return `<h2>Action plans</h2><div class="chips">${PLANS.map(x=>`<span class="chip ${x.id===p.id?'on':''}" data-act="plan" data-v="${x.id}">${x.icon} ${x.name}</span>`).join('')}</div>
+ <div class="card sub">${esc(p.intro)}</div>
+ ${p.phases.map((ph,pi)=>`<h3>${esc(ph.t)}</h3><div class="card">${ph.items.map((t,ii)=>{const k=`${p.id}:${pi}:${ii}`;const on=!!S.checks[k];const w=/carbon monoxide|CO alarm/i.test(t);return `<label class="chk ${on?'done':''} ${w?'warn':''}" style="margin:0;color:var(--text);font-size:16px"><input type="checkbox" data-chg="chk" data-k="${k}" ${on?'checked':''}><span>${esc(t)}</span></label>`}).join('')}</div>`).join('')}
+ <div style="margin-top:10px"><button data-act="resetChecks" data-v="${p.id}">Reset this checklist</button></div>`;
+}
+
+/* ---------- guides ---------- */
+function vGuides(){return `<h2>How-to guides</h2><div class="sub" style="margin-bottom:8px">General guidance only. Check official advice (GOV.UK, NHS, your water company) when you have access.</div>`+GUIDES.map(g=>`<details><summary>${esc(g.t)}</summary><div class="gb">${g.h}</div></details>`).join('')}
+
+/* ---------- info ---------- */
+function vInfo(){
+ const groups=[...new Set(S.info.map(i=>i.group))];
+ return `<h2>Contacts &amp; local info</h2><div class="sub" style="margin-bottom:8px">Edit any value. Keep it practical: numbers, places, times. <b>Do not store passwords or account numbers.</b></div>
+ ${groups.map(g=>`<h3>${esc(g)}</h3><div class="card">${S.info.filter(i=>i.group===g).map(i=>`<div class="row" style="margin-bottom:6px"><div style="flex:1 1 40%"><label style="margin:0">${esc(i.label)}</label></div><div style="flex:1 1 55%"><input data-chg="info" data-id="${i.id}" value="${esc(i.value)}"></div><button class="fit sm" data-act="delInfo" data-id="${i.id}" aria-label="Remove">✕</button></div>`).join('')}</div>`).join('')}
+ <h3>Add a row</h3><div class="card"><div class="row"><input id="ni_g" placeholder="Group (e.g. People)" list="grp"><datalist id="grp">${groups.map(g=>`<option value="${esc(g)}">`).join('')}</datalist><input id="ni_l" placeholder="Label"><input id="ni_v" placeholder="Value"><button class="pri fit" data-act="addInfo">Add</button></div></div>`;
+}
+
+/* ---------- binder ---------- */
+function vBinder(){
+ return `<h2>Printable binder</h2>
+ <div class="card">Generates a paper copy of everything: summary of supplies, action plans, stock sheets for checking, gaps, guides, contacts and blank log sheets.
+ <ul><li>Tap <b>Print binder</b> (or choose <b>Save as PDF</b> in the print dialogue).</li><li>Reprint after you change stock or contacts. Keep one copy by the grab bags and one with the stock.</li><li>Put it in a plastic wallet or ring binder with the printed first-aid guide.</li></ul>
+ <button class="pri" data-act="print">🖨 Print binder</button></div>`;
+}
+function buildBinder(){
+ const d=demand(),sp=supply(),t=S.settings.tiers,s=S.settings;
+ const modeName={normal:'Normal',reduced:'Reduced',strict:'Strict'}[s.mode];
+ const sum=RK.map(k=>{const days=daysOf(sp,d,k);return `<tr><td>${RES[k].name}</td><td>${fmt(sp[k])} ${RES[k].unit}</td><td>${isFinite(d[k])?fmt1(d[k]):'–'}</td><td><b>${fmtDays(days)}</b></td>${t.map(x=>`<td>${days>=x?'✓':fmt(Math.max(0,x*d[k]-sp[k]))+' short'}</td>`).join('')}</tr>`}).join('');
+ const stock=CATS.map(c=>{const g=S.items.filter(i=>i.cat===c);if(!g.length)return '';return `<h3>${esc(c)}</h3><table><tr><th>Item</th><th>Qty</th><th>Unit</th><th>Expiry</th><th>Kept</th><th>Checked</th></tr>${g.map(i=>`<tr><td>${esc(i.name)}</td><td>${fmt1(+i.qty||0)}</td><td>${esc(i.unit)}</td><td>${esc(dateGB(i.exp))}</td><td>${esc(i.loc)}</td><td><span class="box"></span> ___/___</td></tr>`).join('')}</table>`}).join('');
+ const gaps=t.map(x=>{const g=gapData(x);return `<h3>${x}-day target</h3>${g.length?`<table><tr><th>Resource</th><th>Short by</th><th>Roughly</th></tr>${g.map(y=>`<tr><td>${RES[y.k].name}</td><td>${fmt(y.short)} ${RES[y.k].unit}</td><td>${gapHint(y.k,y.short)}</td></tr>`).join('')}</table>`:'<p>✓ Met.</p>'}`}).join('');
+ const low=lowItems();
+ const plans=PLANS.map(p=>`<div class="pb"><h2>${p.icon} ${esc(p.name)}</h2><p><i>${esc(p.intro)}</i></p>${p.phases.map(ph=>`<h3>${esc(ph.t)}</h3><ul class="ck">${ph.items.map(i=>`<li><span class="box"></span>${esc(i)}</li>`).join('')}</ul>`).join('')}</div>`).join('');
+ const guides=`<div class="pb"><h2>Guides</h2>${GUIDES.map(g=>`<h3>${esc(g.t)}</h3>${g.h}`).join('')}</div>`;
+ const groups=[...new Set(S.info.map(i=>i.group))];
+ const info=`<div class="pb"><h2>Contacts &amp; local info</h2>${groups.map(g=>`<h3>${esc(g)}</h3><table>${S.info.filter(i=>i.group===g).map(i=>`<tr><td style="width:42%">${esc(i.label)}</td><td>${esc(i.value)}&nbsp;</td></tr>`).join('')}</table>`).join('')}</div>`;
+ const blank=n=>Array(n).fill('<tr class="blank">'+'<td></td>'.repeat(6)+'</tr>').join('');
+ const logs=`<div class="pb"><h2>Outage log</h2><p class="small">Date / time of each event, water used, fuel used, power bank charge, notes.</p><table><tr><th>Date / time</th><th>Event</th><th>Water used (L)</th><th>Stove hours</th><th>Power left</th><th>Notes</th></tr>${blank(16)}</table></div>
+ <div class="pb"><h2>Daily food &amp; ration tracker</h2><p class="small">Mode: Normal / Reduced / Strict. Tick meals served; note what was used from stock.</p><table><tr><th>Day</th><th>Breakfast</th><th>Lunch</th><th>Dinner</th><th>Stock used</th><th>Mode</th></tr>${blank(14)}</table></div>`;
+ $('#binder').innerHTML=`<div><h1>Household Resilience Binder</h1>
+ <p>Printed ${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</p>
+ <p><b>Household:</b> ${s.people.map(p=>esc(p.name)).join(', ')} + ${s.cats} cats · all-electric home · no car</p>
+ <p><b>Mode:</b> ${modeName} · <b>Daily need:</b> ${fmt(d.kcal)} kcal · ${fmt1(d.water)} L water · ${fmt1(d.cook)} stove-hours · ${fmt(d.power)} Wh · ${fmt(d.pet)} cat-meals</p>
+ <h2 style="margin-top:8mm">Days of supply</h2><table><tr><th>Resource</th><th>Have</th><th>Use / day</th><th>Days left</th>${t.map(x=>`<th>${x}d</th>`).join('')}</tr>${sum}</table>
+ <h3>First steps in any emergency</h3><ol><li>Stay calm. Check everyone, including the cats.</li><li>Identify what has failed (power / water / comms / shops).</li><li>Open the matching action plan in this binder and start at "First hour".</li><li>Start the outage clock; fill water if supply is going; keep fridge and freezer closed.</li><li>Never cook or heat indoors with camping stoves, BBQs or generators (carbon monoxide).</li></ol></div>
+ ${plans}
+ <div class="pb"><h2>Stock sheets</h2><p class="small">Check and tick regularly. Update the app, then reprint.</p>${stock}</div>
+ <div class="pb"><h2>Gaps &amp; shopping</h2>${gaps}<h3>Below minimum</h3>${low.length?`<table><tr><th>Item</th><th>Have</th><th>Want</th></tr>${low.map(i=>`<tr><td>${esc(i.name)}</td><td>${fmt1(+i.qty||0)}</td><td>${fmt1(+i.min)} ${esc(i.unit)}</td></tr>`).join('')}</table>`:'<p>None.</p>'}</div>
+ ${guides}${info}${logs}`;
+}
+window.addEventListener('beforeprint',buildBinder);
+
+/* ---------- data / settings ---------- */
+function vData(){
+ const s=S.settings;
+ return `<h2>Household &amp; rates</h2>
+ <div class="card"><h3 style="margin-top:0">People (daily need)</h3>
+ ${s.people.map(p=>`<div class="row" style="margin-bottom:6px"><input data-chg="pname" data-id="${p.id}" value="${esc(p.name)}"><input type="number" data-chg="pkcal" data-id="${p.id}" value="${esc(p.kcal)}" title="kcal per day"><input type="number" step="0.5" data-chg="pwater" data-id="${p.id}" value="${esc(p.water)}" title="litres water per day"><button class="fit sm" data-act="delPerson" data-id="${p.id}">✕</button></div>`).join('')}
+ <div class="sub">Columns: name · kcal/day · litres water/day</div>
+ <button class="sm" data-act="addPerson" style="margin-top:6px">+ Add person</button></div>
+ <div class="card"><div class="row"><div><label>Cats</label><input type="number" data-chg="set" data-f="cats" value="${esc(s.cats)}"></div><div><label>Meals per cat per day</label><input type="number" data-chg="set" data-f="catMeals" value="${esc(s.catMeals)}"></div>
+ <div><label>Stove-hours used per day</label><input type="number" step="0.25" data-chg="set" data-f="cookHrs" value="${esc(s.cookHrs)}"></div>
+ <div><label>Device power per day (Wh)</label><input type="number" data-chg="set" data-f="powerWh" value="${esc(s.powerWh)}"></div></div>
+ <h3>Rationing multipliers (food, water, cooking)</h3>
+ <div class="row"><div><label>Normal</label><input type="number" step="0.05" data-chg="mode" data-f="normal" value="${esc(s.modes.normal)}"></div><div><label>Reduced</label><input type="number" step="0.05" data-chg="mode" data-f="reduced" value="${esc(s.modes.reduced)}"></div><div><label>Strict</label><input type="number" step="0.05" data-chg="mode" data-f="strict" value="${esc(s.modes.strict)}"></div></div>
+ <h3>Target tiers (days)</h3>
+ <div class="row">${s.tiers.map((x,i)=>`<div><label>Tier ${i+1}</label><input type="number" data-chg="tierv" data-i="${i}" value="${esc(x)}"></div>`).join('')}</div></div>
+ <h2>Offline status</h2>
+ <div class="card">${(()=>{const sa=window.matchMedia&&matchMedia('(display-mode: standalone)').matches;const web=/^https?:$/.test(location.protocol);const sw=!!(navigator.serviceWorker&&navigator.serviceWorker.controller);
+ return `<div>App: <b>${sa?'installed app':web?'in a browser tab':'opened from a file'}</b></div>
+ <div>Offline cache: ${sw?'<span class="c-ok">ready, works with no signal</span>':web?'<span class="c-warn">not cached yet: reload once while online</span>':'<span class="sub">not applicable (file on this device)</span>'}</div>
+ <div>Persistent storage: ${persisted===true?'<span class="c-ok">granted</span>':persisted===false?'<span class="c-warn">not granted: back up regularly</span>':'unknown'}</div>
+ <div>Data is mirrored in two browser stores (localStorage + IndexedDB).</div>
+ <div class="sub" style="margin-top:6px">Install: Chrome menu → Install app / Add to Home screen. Then switch on airplane mode and open it once to confirm.</div>`})()}</div>
+ <h2>Backup &amp; moving data between devices</h2>
+ <div class="card"><div class="sub">One device is the master. Export a file, send it to the other devices (Bluetooth, Nearby Share, AirDrop, USB, SD card or when online) and import it there. Importing replaces what is on that device.</div>
+ <div class="row" style="margin-top:8px"><button class="pri" data-act="export">⬇ Export backup file</button><button data-act="copyData">Copy data as text</button><button data-act="importFile">⬆ Import backup file</button><button data-act="importText">Import from pasted text</button></div>
+ <input type="file" id="file" accept=".json,application/json" style="display:none">
+ <div class="sub" style="margin-top:8px">Storage status: ${memOnly?'<span class="c-bad">NOT persisting in this browser – export often</span>':'<span class="c-ok">saved in this browser</span>'}. ${S.lastExport?'Last export '+new Date(S.lastExport).toLocaleString('en-GB')+'.':'No export yet.'}</div></div>
+ <div class="card"><h3 style="margin-top:0">Danger zone</h3><button class="bad" data-act="reset">Reset everything to the starter template</button></div>
+ <div class="sub">Tip: save this HTML file on every device (not just in a browser tab) and, if you can, add a printed copy of the binder. Do not store passwords or bank details here.</div>`;
+}
+function exportData(){
+ S.lastExport=Date.now();S.changes=-1;save();
+ const blob=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+ a.download='resilience-backup-'+new Date().toISOString().slice(0,10)+'.json';
+ document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
+ toast('Backup exported');
+}
+function importText(txt){
+ try{
+  const o=JSON.parse(txt);
+  if(!o||!Array.isArray(o.items)||!o.settings||!Array.isArray(o.settings.people))throw new Error('bad');
+  if(!confirm('Replace everything on this device with the imported data?'))return;
+  S=Object.assign(freshState(),o);if(!S.settings.tiers)S.settings.tiers=[7,28,90];
+  S.changes=-1;save();render();toast('Imported '+S.items.length+' items');
+ }catch(e){toast('That does not look like a backup file')}
+}
+function copyText(txt,msg){
+ const done=()=>toast(msg||'Copied');
+ if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(txt).then(done,()=>fallback())}else fallback();
+ function fallback(){const ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done()}catch(e){toast('Copy failed')}ta.remove()}
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+ const t=e.target.closest('[data-act]');
+ if(e.target.id==='modalbg'){closeModal();return}
+ if(!t)return;
+ const a=t.dataset.act,id=t.dataset.id;
+ const it=id?S.items.find(i=>i.id===id):null;
+ switch(a){
+  case 'tab':e.preventDefault();setView(t.dataset.v);break;
+  case 'tier':S.settings.tier=+t.dataset.v;save();render();break;
+  case 'gapTier':UI.gapTier=+t.dataset.v;render();break;
+  case 'plan':UI.plan=t.dataset.v;render();break;
+  case 'inc':if(it){it.qty=Math.round(((+it.qty||0)+1)*100)/100;save();renderStockList()}break;
+  case 'dec':if(it){it.qty=Math.max(0,Math.round(((+it.qty||0)-1)*100)/100);save();renderStockList()}break;
+  case 'edit':openEdit(id);break;
+  case 'add':openEdit(null);break;
+  case 'saveItem':saveItem(id,t.dataset.new==='1');break;
+  case 'delItem':if(confirm('Delete this item?')){S.items=S.items.filter(i=>i.id!==id);save();closeModal();render()}break;
+  case 'closeModal':closeModal();break;
+  case 'outStart':S.outages[t.dataset.k]=Date.now();save();renderOutages();break;
+  case 'outStop':S.outages[t.dataset.k]=null;save();renderOutages();break;
+  case 'resetChecks':Object.keys(S.checks).filter(k=>k.startsWith(t.dataset.v+':')).forEach(k=>delete S.checks[k]);save();render();break;
+  case 'copyGaps':copyText(gapText(UI.gapTier||S.settings.tier),'List copied');break;
+  case 'delInfo':S.info=S.info.filter(i=>i.id!==id);save();render();break;
+  case 'addInfo':{const g=$('#ni_g').value.trim()||'Other',l=$('#ni_l').value.trim(),v=$('#ni_v').value.trim();if(!l){toast('Add a label');break}S.info.push({id:uid(),group:g,label:l,value:v});save();render();break}
+  case 'print':buildBinder();window.print();break;
+  case 'addPerson':S.settings.people.push({id:uid(),name:'Person',kcal:2000,water:3.5});save();render();break;
+  case 'delPerson':if(S.settings.people.length>1){S.settings.people=S.settings.people.filter(p=>p.id!==id);save();render()}else toast('Keep at least one person');break;
+  case 'export':exportData();render();break;
+  case 'copyData':copyText(JSON.stringify(S),'Data copied. Paste it into Import on the other device');break;
+  case 'importFile':$('#file').click();break;
+  case 'importText':{const x=prompt('Paste the exported data text:');if(x)importText(x);break}
+  case 'reset':if(confirm('Reset ALL data to the starter template? This cannot be undone.')){S=freshState();save();render()}break;
+ }
+});
+document.addEventListener('change',e=>{
+ const t=e.target;
+ if(t.id==='file'&&t.files[0]){const r=new FileReader();r.onload=()=>importText(r.result);r.readAsText(t.files[0]);t.value='';return}
+ if(t.id==='m_res'){syncRes();return}
+ if(t.id==='modeSel'){S.settings.mode=t.value;save();render();return}
+ const c=t.dataset.chg;if(!c)return;
+ const id=t.dataset.id;
+ if(c==='cat'){UI.cat=t.value;renderStockList()}
+ else if(c==='sort'){UI.sort=t.value;renderStockList()}
+ else if(c==='chk'){if(t.checked)S.checks[t.dataset.k]=1;else delete S.checks[t.dataset.k];save();t.closest('.chk').classList.toggle('done',t.checked)}
+ else if(c==='info'){const r=S.info.find(i=>i.id===id);if(r){r.value=t.value;save()}}
+ else if(c==='pname'||c==='pkcal'||c==='pwater'){const p=S.settings.people.find(x=>x.id===id);if(p){if(c==='pname')p.name=t.value;else if(c==='pkcal')p.kcal=parseFloat(t.value)||0;else p.water=parseFloat(t.value)||0;save()}}
+ else if(c==='set'){S.settings[t.dataset.f]=parseFloat(t.value)||0;save()}
+ else if(c==='mode'){S.settings.modes[t.dataset.f]=parseFloat(t.value)||1;save()}
+ else if(c==='tierv'){const arr=S.settings.tiers.slice();arr[+t.dataset.i]=Math.max(1,parseInt(t.value)||1);arr.sort((a,b)=>a-b);S.settings.tiers=arr;if(!arr.includes(S.settings.tier))S.settings.tier=arr[0];UI.gapTier=null;save();render()}
+});
+document.addEventListener('input',e=>{if(e.target.id==='q'){UI.q=e.target.value;renderStockList()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
+
+/* ---------- start ---------- */
+const h=location.hash.slice(1);if(TABS.some(t=>t[0]===h))UI.view=h;
+(async()=>{
+ if(loadedFresh){const o=await IDB.get();if(o&&o.items&&o.settings){S=o;if(!S.settings.tiers)S.settings.tiers=[7,28,90]}}
+ try{if(navigator.storage&&navigator.storage.persist)persisted=await navigator.storage.persist()}catch(e){}
+ ready=true;save(true);render();
+})();
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
+ navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{if(UI.view==='data')render()}).catch(()=>{});
+}
+</script>
+</body>
+</html>
