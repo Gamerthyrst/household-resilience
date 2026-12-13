@@ -31,6 +31,11 @@ Optional automatic bump: run `git config core.hooksPath .githooks` once in your 
 
 Devices pick up the new version on their next online visit; the app shows "App updated. Reload" when it is ready.
 
+## Template updates without a reset
+Data tab > Starter template > "Merge new starter items". It lists starter items you do not have yet and adds the ones you tick with quantity 0. Your own items, edits and quantities are kept. Starter items are matched by a stable id (`sid`), or by name for data made before ids existed.
+
+If you change the starter list in `index.html` (`SEED`): add new rows freely, but do not rename an existing row's sid. To rename an item, give it its old sid as the 8th field so existing data still matches it.
+
 ## Moving data between devices
 - **Backup file:** Data tab > Export backup file, then import it on the other device. Old backup files from earlier versions still import.
 

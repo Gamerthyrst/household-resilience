@@ -121,7 +121,7 @@ th,td{border-bottom:1px solid var(--line);padding:6px 6px;text-align:left;font-s
 'use strict';
 // App version: the single source of truth. Change it with `node tools/bump-version.mjs`,
 // which also renames the offline cache in sw.js so devices pick up the update.
-const APP_VERSION='1.1.0';
+const APP_VERSION='1.2.0';
 const KEY='household-resilience-v1';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -240,6 +240,13 @@ const SEED=[
 ['Growing & Trade','Trade: sewing kit','kit',null,0,0],
 ['Growing & Trade','Trade: seeds / seedlings to swap','packet',null,0,0]
 ];
+// Each starter row gets a stable id (sid) so template updates can be merged into existing stock.
+// The sid is derived from the row's category and name, or given explicitly as an 8th field.
+// To rename a row later, keep its old sid as the 8th field so existing data still matches it.
+const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const normName=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'');
+const TEMPLATE=SEED.map(r=>({sid:r[7]||slug(r[0].split(/\s/)[0])+'-'+slug(r[1]),cat:r[0],name:r[1],unit:r[2],res:r[3]||'',val:r[4]||0,min:r[5]||0,notes:r[6]||''}));
+const SCHEMA=2; // data format version stored in exports; data without one is treated as schema 1
 
 /* ---------- scenario plans ---------- */
 const PLANS=[
@@ -499,16 +506,49 @@ const INFO_SEED=[
 
 /* ---------- state ---------- */
 function freshState(){
- return {v:1,
+ return {v:1,schema:SCHEMA,
   settings:{people:[{id:uid(),name:'Adult 1',kcal:2200,water:4},{id:uid(),name:'Adult 2',kcal:2200,water:4},{id:uid(),name:'Teen',kcal:2500,water:4},{id:uid(),name:'Child',kcal:1500,water:3}],
    cats:2,catMeals:2,cookHrs:1.5,powerWh:100,mode:'normal',modes:{normal:1,reduced:0.75,strict:0.5},tiers:[7,28,90],tier:7},
-  items:SEED.map(r=>({id:uid(),cat:r[0],name:r[1],unit:r[2],res:r[3]||'',val:r[4]||0,min:r[5]||0,notes:r[6]||'',qty:0,exp:'',loc:''})),
+  items:TEMPLATE.map(starterItem),
   checks:{},info:INFO_SEED.map(r=>({id:uid(),group:r[0],label:r[1],value:r[2]})),
   outages:{power:null,water:null,comms:null,supply:null},lastExport:null,savedAt:null};
 }
+function starterItem(t){return {id:uid(),sid:t.sid,cat:t.cat,name:t.name,unit:t.unit,res:t.res,val:t.val,min:t.min,notes:t.notes,qty:0,exp:'',loc:''}}
+// Give items made before sids existed the sid of the starter row with the same name.
+function backfillSids(items){
+ const used=new Set(items.map(i=>i.sid).filter(Boolean));
+ const byName={};TEMPLATE.forEach(t=>{byName[normName(t.name)]=t.sid});
+ for(const i of items){if(i.sid)continue;const sid=byName[normName(i.name)];if(sid&&!used.has(sid)){i.sid=sid;used.add(sid)}}
+ return items;
+}
+// Starter rows that are not in the given stock (matched by sid, then by name).
+function missingStarter(items){
+ items=items||S.items;backfillSids(items);
+ const sids=new Set(items.map(i=>i.sid).filter(Boolean)),names=new Set(items.map(i=>normName(i.name)));
+ return TEMPLATE.filter(t=>!sids.has(t.sid)&&!names.has(normName(t.name)));
+}
+// Bring data from any older version (or a partial backup) up to the current shape.
+// Missing fields get defaults; nothing the user entered is dropped.
+function migrate(o){
+ const f=freshState();o=Object.assign({},o);
+ const s=o.settings=Object.assign({},f.settings,o.settings&&typeof o.settings==='object'?o.settings:{});
+ if(!Array.isArray(s.people)||!s.people.length)s.people=f.settings.people;
+ s.people=s.people.map(p=>Object.assign({id:uid(),name:'Person',kcal:2000,water:3.5},p));
+ s.modes=Object.assign({},f.settings.modes,s.modes||{});
+ if(!s.modes[s.mode])s.mode='normal';
+ if(!Array.isArray(s.tiers)||!s.tiers.length)s.tiers=[7,28,90];
+ if(!s.tiers.includes(s.tier))s.tier=s.tiers[0];
+ o.items=(Array.isArray(o.items)?o.items:[]).filter(i=>i&&typeof i==='object').map(i=>Object.assign({id:uid(),cat:'Food',name:'',unit:'',res:'',val:0,min:0,notes:'',qty:0,exp:'',loc:''},i));
+ backfillSids(o.items);
+ o.info=Array.isArray(o.info)?o.info.map(r=>Object.assign({id:uid(),group:'Other',label:'',value:''},r)):f.info;
+ o.checks=o.checks&&typeof o.checks==='object'?o.checks:{};
+ o.outages=Object.assign({},f.outages,o.outages||{});
+ o.v=1;o.schema=SCHEMA;
+ return o;
+}
 let S,memOnly=false,loadedFresh=false,ready=false,persisted=null;
 function load(){
- try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);if(o&&o.items&&o.settings)return o}}catch(e){memOnly=true}
+ try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);if(o&&o.items&&o.settings)return migrate(o)}}catch(e){memOnly=true}
  loadedFresh=true;return freshState();
 }
 const IDB={db:null,open(){return new Promise((res,rej)=>{try{const r=indexedDB.open('hr',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})},
@@ -524,7 +564,6 @@ function save(quiet){
  if(el)el.textContent=memOnly?'⚠ not saving – export!':'Saved '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
 }
 S=load();
-if(!S.settings.tiers)S.settings.tiers=[7,28,90];
 
 /* ---------- maths ---------- */
 function demand(){
@@ -683,7 +722,7 @@ function saveItem(id,isNew){
  const g=x=>$('#m_'+x).value;
  const name=g('name').trim();if(!name){toast('Give it a name');return}
  const rec={id,name,cat:g('cat'),unit:g('unit').trim(),qty:parseFloat(g('qty'))||0,res:g('res'),val:parseFloat(g('val'))||0,exp:g('exp'),min:parseFloat(g('min'))||0,loc:g('loc').trim(),notes:g('notes').trim()};
- if(isNew)S.items.push(rec);else{const i=S.items.findIndex(x=>x.id===id);if(i>=0)S.items[i]=rec}
+ if(isNew)S.items.push(rec);else{const i=S.items.findIndex(x=>x.id===id);if(i>=0){if(S.items[i].sid)rec.sid=S.items[i].sid;S.items[i]=rec}}
  save();closeModal();render();
 }
 function closeModal(){$('#modalbg').classList.remove('on')}
@@ -809,6 +848,10 @@ function vData(){
  <div class="row" style="margin-top:8px"><button class="pri" data-act="export">⬇ Export backup file</button><button data-act="copyData">Copy data as text</button><button data-act="importFile">⬆ Import backup file</button><button data-act="importText">Import from pasted text</button></div>
  <input type="file" id="file" accept=".json,application/json" style="display:none">
  <div class="sub" style="margin-top:8px">Storage status: ${memOnly?'<span class="c-bad">NOT persisting in this browser – export often</span>':'<span class="c-ok">saved in this browser</span>'}. ${S.lastExport?'Last export '+new Date(S.lastExport).toLocaleString('en-GB')+'.':'No export yet.'}</div></div>
+ <h2>Starter template</h2>
+ <div class="card">${(()=>{const n=missingStarter().length;return n?`<div><b>${n} starter item${n>1?'s are':' is'} not in your stock.</b></div>`:'<div class="c-ok">Your stock has every starter item.</div>'})()}
+ <div class="sub">Adds starter items you do not have yet, with quantity 0. Your own items, edits and quantities are kept. Nothing is removed.</div>
+ <div style="margin-top:8px"><button data-act="mergeStarter">Merge new starter items into my stock</button></div></div>
  <div class="card"><h3 style="margin-top:0">Danger zone</h3><button class="bad" data-act="reset">Reset everything to the starter template</button></div>
  <div class="sub">Tip: save this HTML file on every device (not just in a browser tab) and, if you can, add a printed copy of the binder. Do not store passwords or bank details here.</div>`;
 }
@@ -820,14 +863,35 @@ function exportData(){
  document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
  toast('Backup exported');
 }
+// Accepts backups from every version: plain JSON exports (with or without a schema number).
+function parseBackup(txt){
+ const o=JSON.parse(String(txt).trim());
+ if(!o||typeof o!=='object'||!Array.isArray(o.items)||!o.settings||typeof o.settings!=='object')throw new Error('bad');
+ return o;
+}
+function applyImport(o){
+ if((+o.schema||1)>SCHEMA&&!confirm('This backup was made by a newer version of the app. Import it anyway? Unknown parts may be lost.'))return false;
+ if(!confirm('Replace everything on this device with the imported data ('+o.items.length+' items)?'))return false;
+ S=migrate(o);S.changes=-1;save();render();toast('Imported '+S.items.length+' items');return true;
+}
 function importText(txt){
- try{
-  const o=JSON.parse(txt);
-  if(!o||!Array.isArray(o.items)||!o.settings||!Array.isArray(o.settings.people))throw new Error('bad');
-  if(!confirm('Replace everything on this device with the imported data?'))return;
-  S=Object.assign(freshState(),o);if(!S.settings.tiers)S.settings.tiers=[7,28,90];
-  S.changes=-1;save();render();toast('Imported '+S.items.length+' items');
- }catch(e){toast('That does not look like a backup file')}
+ let o;try{o=parseBackup(txt)}catch(e){toast('That does not look like a backup file');return false}
+ return applyImport(o);
+}
+function openMerge(){
+ const miss=missingStarter();
+ if(!miss.length){toast('Nothing to add: you already have every starter item');return}
+ $('#modal').innerHTML=`<h2>Merge starter items</h2>
+ <div class="sub">These starter items are not in your stock. Ticked ones are added with quantity 0. Untick any you removed on purpose.</div>
+ <div class="card" style="margin-top:8px;max-height:50vh;overflow:auto">${miss.map(t=>`<label class="chk" style="margin:0;color:var(--text);font-size:15px"><input type="checkbox" class="mergeChk" value="${esc(t.sid)}" checked><span>${esc(t.name)} <span class="sub">${esc(t.cat)}</span></span></label>`).join('')}</div>
+ <div class="row" style="margin-top:12px"><button class="pri" data-act="mergeApply">Add selected</button><button data-act="closeModal">Cancel</button></div>`;
+ $('#modalbg').classList.add('on');
+}
+function applyMerge(){
+ const pick=new Set([...document.querySelectorAll('.mergeChk:checked')].map(c=>c.value));
+ const add=missingStarter().filter(t=>pick.has(t.sid)).map(starterItem);
+ S.items.push(...add);save();closeModal();render();
+ toast(add.length?'Added '+add.length+' starter item'+(add.length>1?'s':''):'Nothing added');
 }
 function copyText(txt,msg){
  const done=()=>toast(msg||'Copied');
@@ -867,6 +931,8 @@ document.addEventListener('click',e=>{
   case 'copyData':copyText(JSON.stringify(S),'Data copied. Paste it into Import on the other device');break;
   case 'importFile':$('#file').click();break;
   case 'importText':{const x=prompt('Paste the exported data text:');if(x)importText(x);break}
+  case 'mergeStarter':openMerge();break;
+  case 'mergeApply':applyMerge();break;
   case 'reset':if(confirm('Reset ALL data to the starter template? This cannot be undone.')){S=freshState();save();render()}break;
  }
 });
@@ -892,7 +958,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 /* ---------- start ---------- */
 const h=location.hash.slice(1);if(TABS.some(t=>t[0]===h))UI.view=h;
 (async()=>{
- if(loadedFresh){const o=await IDB.get();if(o&&o.items&&o.settings){S=o;if(!S.settings.tiers)S.settings.tiers=[7,28,90]}}
+ if(loadedFresh){const o=await IDB.get();if(o&&o.items&&o.settings)S=migrate(o)}
  try{if(navigator.storage&&navigator.storage.persist)persisted=await navigator.storage.persist()}catch(e){}
  ready=true;save(true);render();
 })();
