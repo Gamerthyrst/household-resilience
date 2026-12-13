@@ -1,7 +1,7 @@
 // Offline-first service worker.
 // VERSION is kept in step with APP_VERSION in index.html by tools/bump-version.mjs
 // (run it, or let the .githooks/pre-commit hook run it). Do not edit it by hand.
-const VERSION='hr-v1.4.0';
+const VERSION='hr-v1.5.0';
 const FILES=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./icon-512-maskable.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('hr-')&&k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

@@ -36,6 +36,9 @@ Data tab > Starter template > "Merge new starter items". It lists starter items 
 
 If you change the starter list in `index.html` (`SEED`): add new rows at the end, and do not change an existing row's sid (transfer codes rely on both). To rename an item, give it its old sid as the 8th field so existing data still matches it.
 
+## Typing numbers
+Every quantity and setting is a plain text box with the phone's number keypad. Decimals work with a dot or a comma (`2.5` or `2,5`); `2,250` is read as two thousand two hundred and fifty. Anything that is not a number is refused with a message, never saved as 0. In the Stock list you can type straight into the quantity box, or use − and + to step by 1.
+
 ## Device power (generators and solar)
 - **Stored power** counts towards days of supply: power banks, power stations and batteries (set "Counts towards" to Device power and enter the Wh each one stores), and generator fuel (litres, with the Wh of charging you get per litre).
 - **A generator** adds nothing by itself; it counts through the fuel line.

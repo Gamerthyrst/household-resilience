@@ -58,6 +58,7 @@ label{display:block;font-size:13px;color:var(--mute);margin:8px 0 3px}
 .qty{display:flex;align-items:center;gap:6px}
 .qty button{width:38px;height:38px;padding:0;font-size:20px}
 .qty span{min-width:44px;text-align:center;font-weight:600}
+.qty input.qtyIn{width:64px;padding:6px 4px;text-align:center;font-weight:600;font-size:16px}
 .alert{border-left:4px solid var(--warn);background:var(--card);padding:9px 12px;border-radius:8px;margin-bottom:8px}
 .alert.bad{border-color:var(--bad)}
 .alert.ok{border-color:var(--ok)}
@@ -121,12 +122,24 @@ th,td{border-bottom:1px solid var(--line);padding:6px 6px;text-align:left;font-s
 'use strict';
 // App version: the single source of truth. Change it with `node tools/bump-version.mjs`,
 // which also renames the offline cache in sw.js so devices pick up the update.
-const APP_VERSION='1.4.0';
+const APP_VERSION='1.5.0';
 const KEY='household-resilience-v1';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,10);
 const fmt=n=>Number(n).toLocaleString('en-GB',{maximumFractionDigits:0});
+// Parse a typed number. Accepts "2.5", "2,5", ".5", "1 000", "1,000.5", "1.000,5".
+// A single comma is a decimal mark ("2,5" = 2.5), except in a thousands group like "2,250".
+// Returns NaN for anything that is not a number.
+function parseNum(v){
+ let s=String(v==null?'':v).trim().replace(/[\s\u00a0']/g,'');
+ if(!s)return NaN;
+ const lc=s.lastIndexOf(','),ld=s.lastIndexOf('.');
+ if(lc>=0&&ld>=0)s=lc>ld?s.replace(/\./g,'').replace(',','.'):s.replace(/,/g,'');
+ else if(lc>=0)s=(/^[-+]?[1-9]\d{0,2}(,\d{3})+$/.test(s))?s.replace(/,/g,''):s.replace(',','.');
+ return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(s)?parseFloat(s):NaN;
+}
+const fmtQ=n=>Number(n).toLocaleString('en-GB',{maximumFractionDigits:3}); // quantities: show what was typed
 const fmt1=n=>Number(n).toLocaleString('en-GB',{maximumFractionDigits:1});
 const todayD=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
 const daysTo=iso=>iso?Math.round((new Date(iso+'T00:00:00')-todayD())/86400000):null;
@@ -727,7 +740,7 @@ function itemRow(i){
  if(i.res&&RES[i.res]){const tot=(+i.qty||0)*(+i.val||0);if(tot>0)b+=`<span class="badge ok">${fmt(tot)} ${RES[i.res].unit}</span>`}
  const meta=[i.loc?'📍 '+i.loc:'',i.exp?'exp '+dateGB(i.exp):''].filter(Boolean).map(esc).join(' · ');
  return `<div class="item"><div class="nm" data-act="edit" data-id="${i.id}"><b>${esc(i.name)}${b}</b><span class="sub">${meta||esc(i.cat)}</span></div>
- <div class="qty"><button data-act="dec" data-id="${i.id}" aria-label="Decrease">−</button><span>${fmt1(+i.qty||0)}<small class="sub" style="display:block;font-size:11px;font-weight:400">${esc(i.unit)}</small></span><button data-act="inc" data-id="${i.id}" aria-label="Increase">+</button></div></div>`;
+ <div class="qty"><button data-act="dec" data-id="${i.id}" aria-label="Decrease">−</button><span><input class="num qtyIn" type="text" inputmode="decimal" autocomplete="off" data-chg="qty" data-id="${i.id}" value="${esc(+i.qty||0)}" aria-label="Quantity of ${esc(i.name)}"><small class="sub" style="display:block;font-size:11px;font-weight:400">${esc(i.unit)}</small></span><button data-act="inc" data-id="${i.id}" aria-label="Increase">+</button></div></div>`;
 }
 // Built-in categories first, then any extra ones found in the data (e.g. from an import).
 function allCats(){const extra=[];S.items.forEach(i=>{if(i.cat&&!CATS.includes(i.cat)&&!extra.includes(i.cat))extra.push(i.cat)});return CATS.concat(extra)}
@@ -751,14 +764,14 @@ function openEdit(id,cat){
  $('#modal').innerHTML=`<h2>${it._new?'Add item':'Edit item'}</h2>
  <label>Name</label><input id="m_name" value="${esc(it.name)}">
  <div class="row"><div><label>Category</label><select id="m_cat">${(allCats().includes(it.cat)?allCats():allCats().concat([it.cat])).map(c=>`<option ${it.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
- <div><label>Quantity</label><input id="m_qty" type="number" step="any" inputmode="decimal" value="${esc(it.qty)}"></div>
+ <div><label>Quantity</label><input id="m_qty" type="text" inputmode="decimal" autocomplete="off" class="num" value="${esc(it.qty)}"></div>
  <div><label>Unit (tin, kg, bottle…)</label><input id="m_unit" value="${esc(it.unit)}"></div></div>
  <label>Counts towards days-of-supply as…</label>
  <select id="m_res"><option value="">Nothing – just track it</option>${Object.keys(RES).map(k=>`<option value="${k}" ${it.res===k?'selected':''}>${RES[k].icon} ${RES[k].name} (${RES[k].unit})</option>`).join('')}</select>
  <div class="sub" id="m_powerhint" style="display:none;margin-top:4px">Power: a battery, power bank or power station counts as <b>Device power</b> with the Wh it stores. A solar panel counts as <b>Solar charging</b> with the Wh it makes per day. A generator counts through its fuel: put the fuel on its own line as Device power, Wh per litre. If one unit has a battery and a panel, use two lines.</div>
- <div id="m_valbox"><label id="m_vallabel">Amount per unit</label><input id="m_val" type="number" step="any" inputmode="decimal" value="${esc(it.val)}"></div>
+ <div id="m_valbox"><label id="m_vallabel">Amount per unit</label><input id="m_val" type="text" inputmode="decimal" autocomplete="off" class="num" value="${esc(it.val)}"></div>
  <div class="row"><div><label>Best before / expiry (optional)</label><input id="m_exp" type="date" value="${esc(it.exp)}"></div>
- <div><label>Minimum to keep (alert if below)</label><input id="m_min" type="number" step="any" inputmode="decimal" value="${esc(it.min)}"></div></div>
+ <div><label>Minimum to keep (alert if below)</label><input id="m_min" type="text" inputmode="decimal" autocomplete="off" class="num" value="${esc(it.min)}"></div></div>
  <label>Where is it kept?</label><input id="m_loc" value="${esc(it.loc)}">
  <label>Notes</label><textarea id="m_notes">${esc(it.notes)}</textarea>
  <div class="sub" style="margin-top:6px">Tip: if the same item has different expiry dates, add separate lines for each batch.</div>
@@ -775,7 +788,9 @@ function syncRes(){
 function saveItem(id,isNew){
  const g=x=>$('#m_'+x).value;
  const name=g('name').trim();if(!name){toast('Give it a name');return}
- const rec={id,name,cat:g('cat'),unit:g('unit').trim(),qty:parseFloat(g('qty'))||0,res:g('res'),val:parseFloat(g('val'))||0,exp:g('exp'),min:parseFloat(g('min'))||0,loc:g('loc').trim(),notes:g('notes').trim()};
+ const num=(x,label)=>{const raw=g(x);if(!raw.trim())return 0;const n=parseNum(raw);if(!isFinite(n)||n<0){toast(label+' must be a number, like 2 or 2.5');$('#m_'+x).focus();throw 0}return n};
+ let qty,val,min;try{qty=num('qty','Quantity');val=num('val','Amount per unit');min=num('min','Minimum')}catch(e){return}
+ const rec={id,name,cat:g('cat'),unit:g('unit').trim(),qty,res:g('res'),val,exp:g('exp'),min,loc:g('loc').trim(),notes:g('notes').trim()};
  if(isNew)S.items.push(rec);else{const i=S.items.findIndex(x=>x.id===id);if(i>=0){if(S.items[i].sid)rec.sid=S.items[i].sid;S.items[i]=rec}}
  save();closeModal();render();
 }
@@ -811,7 +826,7 @@ function vGaps(){
  <h3>To reach ${tier} days</h3>
  ${g.length?g.map(x=>`<div class="card"><b>${RES[x.k].icon} ${RES[x.k].name}</b> – need ${fmt(x.short)} more ${RES[x.k].unit}<div class="sub">Have ${fmt(x.have)} of ${fmt(x.need)} · ${gapHint(x.k,x.short)}</div></div>`).join(''):`<div class="alert ok">All supply targets met for ${tier} days. 🎉</div>`}
  <h3>Below minimum</h3>
- ${low.length?`<div class="card">${low.map(i=>`<div class="item"><div class="nm" data-act="edit" data-id="${i.id}"><b>${esc(i.name)}</b><span class="sub">${esc(i.cat)}</span></div><div class="sub">have ${fmt1(+i.qty||0)} / want ${fmt1(+i.min)} ${esc(i.unit)}</div></div>`).join('')}</div>`:'<div class="sub">Nothing below minimum.</div>'}
+ ${low.length?`<div class="card">${low.map(i=>`<div class="item"><div class="nm" data-act="edit" data-id="${i.id}"><b>${esc(i.name)}</b><span class="sub">${esc(i.cat)}</span></div><div class="sub">have ${fmtQ(+i.qty||0)} / want ${fmtQ(+i.min)} ${esc(i.unit)}</div></div>`).join('')}</div>`:'<div class="sub">Nothing below minimum.</div>'}
  <h3>Replace or use soon</h3>
  ${(ex.exp.length+ex.soon.length)?`<div class="card">${ex.exp.concat(ex.soon).map(i=>`<div class="item"><div class="nm" data-act="edit" data-id="${i.id}"><b>${esc(i.name)}</b><span class="sub">${esc(i.cat)}</span></div><div class="sub">${daysTo(i.exp)<0?'<span class="c-bad">expired</span>':daysTo(i.exp)+' days'} · ${dateGB(i.exp)}</div></div>`).join('')}</div>`:'<div class="sub">Nothing expiring in the next 60 days.</div>'}
  <div style="margin-top:12px"><button data-act="copyGaps">Copy as text</button></div>`;
@@ -820,7 +835,7 @@ function gapText(tier){
  const g=gapData(tier),low=lowItems();
  let s=`Shopping list – ${tier}-day target (${new Date().toLocaleDateString('en-GB')})\n`;
  g.forEach(x=>s+=`- ${RES[x.k].name}: ${fmt(x.short)} ${RES[x.k].unit} (${gapHint(x.k,x.short)})\n`);
- low.forEach(i=>s+=`- ${i.name}: have ${fmt1(+i.qty||0)}, want ${fmt1(+i.min)} ${i.unit}\n`);
+ low.forEach(i=>s+=`- ${i.name}: have ${fmtQ(+i.qty||0)}, want ${fmtQ(+i.min)} ${i.unit}\n`);
  return s;
 }
 
@@ -855,7 +870,7 @@ function buildBinder(){
  const d=demand(),sp=supply(),t=S.settings.tiers,s=S.settings;
  const modeName={normal:'Normal',reduced:'Reduced',strict:'Strict'}[s.mode];
  const sum=RK.map(k=>{const days=daysOf(sp,d,k);return `<tr><td>${RES[k].name}</td><td>${fmt(sp[k])} ${RES[k].unit}</td><td>${isFinite(d[k])?fmt1(d[k]):'–'}</td><td><b>${fmtDays(days)}</b></td>${t.map(x=>`<td>${days>=x?'✓':fmt(Math.max(0,x*d[k]-sp[k]))+' short'}</td>`).join('')}</tr>`}).join('');
- const stock=allCats().map(c=>{const g=S.items.filter(i=>i.cat===c);if(!g.length)return '';return `<h3>${esc(c)}</h3><table><tr><th>Item</th><th>Qty</th><th>Unit</th><th>Expiry</th><th>Kept</th><th>Checked</th></tr>${g.map(i=>`<tr><td>${esc(i.name)}</td><td>${fmt1(+i.qty||0)}</td><td>${esc(i.unit)}</td><td>${esc(dateGB(i.exp))}</td><td>${esc(i.loc)}</td><td><span class="box"></span> ___/___</td></tr>`).join('')}</table>`}).join('');
+ const stock=allCats().map(c=>{const g=S.items.filter(i=>i.cat===c);if(!g.length)return '';return `<h3>${esc(c)}</h3><table><tr><th>Item</th><th>Qty</th><th>Unit</th><th>Expiry</th><th>Kept</th><th>Checked</th></tr>${g.map(i=>`<tr><td>${esc(i.name)}</td><td>${fmtQ(+i.qty||0)}</td><td>${esc(i.unit)}</td><td>${esc(dateGB(i.exp))}</td><td>${esc(i.loc)}</td><td><span class="box"></span> ___/___</td></tr>`).join('')}</table>`}).join('');
  const gaps=t.map(x=>{const g=gapData(x);return `<h3>${x}-day target</h3>${g.length?`<table><tr><th>Resource</th><th>Short by</th><th>Roughly</th></tr>${g.map(y=>`<tr><td>${RES[y.k].name}</td><td>${fmt(y.short)} ${RES[y.k].unit}</td><td>${gapHint(y.k,y.short)}</td></tr>`).join('')}</table>`:'<p>✓ Met.</p>'}`}).join('');
  const low=lowItems();
  const plans=PLANS.map(p=>`<div class="pb"><h2>${p.icon} ${esc(p.name)}</h2><p><i>${esc(p.intro)}</i></p>${p.phases.map(ph=>`<h3>${esc(ph.t)}</h3><ul class="ck">${ph.items.map(i=>`<li><span class="box"></span>${esc(i)}</li>`).join('')}</ul>`).join('')}</div>`).join('');
@@ -873,7 +888,7 @@ function buildBinder(){
  <h3>First steps in any emergency</h3><ol><li>Stay calm. Check everyone, including the cats.</li><li>Identify what has failed (power / water / comms / shops).</li><li>Open the matching action plan in this binder and start at "First hour".</li><li>Start the outage clock; fill water if supply is going; keep fridge and freezer closed.</li><li>Never cook or heat indoors with camping stoves, BBQs or generators (carbon monoxide).</li></ol></div>
  ${plans}
  <div class="pb"><h2>Stock sheets</h2><p class="small">Check and tick regularly. Update the app, then reprint.</p>${stock}</div>
- <div class="pb"><h2>Gaps &amp; shopping</h2>${gaps}<h3>Below minimum</h3>${low.length?`<table><tr><th>Item</th><th>Have</th><th>Want</th></tr>${low.map(i=>`<tr><td>${esc(i.name)}</td><td>${fmt1(+i.qty||0)}</td><td>${fmt1(+i.min)} ${esc(i.unit)}</td></tr>`).join('')}</table>`:'<p>None.</p>'}</div>
+ <div class="pb"><h2>Gaps &amp; shopping</h2>${gaps}<h3>Below minimum</h3>${low.length?`<table><tr><th>Item</th><th>Have</th><th>Want</th></tr>${low.map(i=>`<tr><td>${esc(i.name)}</td><td>${fmtQ(+i.qty||0)}</td><td>${fmtQ(+i.min)} ${esc(i.unit)}</td></tr>`).join('')}</table>`:'<p>None.</p>'}</div>
  ${guides}${info}${logs}`;
 }
 window.addEventListener('beforeprint',buildBinder);
@@ -883,22 +898,22 @@ function vData(){
  const s=S.settings;
  return `<h2>Household &amp; rates</h2>
  <div class="card"><h3 style="margin-top:0">People (daily need)</h3>
- ${s.people.map(p=>`<div class="row" style="margin-bottom:6px"><input data-chg="pname" data-id="${p.id}" value="${esc(p.name)}"><input type="number" data-chg="pkcal" data-id="${p.id}" value="${esc(p.kcal)}" title="kcal per day"><input type="number" step="0.5" data-chg="pwater" data-id="${p.id}" value="${esc(p.water)}" title="litres water per day"><button class="fit sm" data-act="delPerson" data-id="${p.id}">✕</button></div>`).join('')}
+ ${s.people.map(p=>`<div class="row" style="margin-bottom:6px"><input data-chg="pname" data-id="${p.id}" value="${esc(p.name)}"><input type="text" inputmode="decimal" autocomplete="off" class="num" data-chg="pkcal" data-id="${p.id}" value="${esc(p.kcal)}" title="kcal per day"><input type="text" inputmode="decimal" autocomplete="off" class="num" data-chg="pwater" data-id="${p.id}" value="${esc(p.water)}" title="litres water per day"><button class="fit sm" data-act="delPerson" data-id="${p.id}">✕</button></div>`).join('')}
  <div class="sub">Columns: name · kcal/day · litres water/day</div>
  <button class="sm" data-act="addPerson" style="margin-top:6px">+ Add person</button></div>
- <div class="card"><div class="row"><div><label>Cats</label><input type="number" data-chg="set" data-f="cats" value="${esc(s.cats)}"></div><div><label>Meals per cat per day</label><input type="number" data-chg="set" data-f="catMeals" value="${esc(s.catMeals)}"></div>
- <div><label>Stove-hours used per day</label><input type="number" step="0.25" data-chg="set" data-f="cookHrs" value="${esc(s.cookHrs)}"></div>
- <div><label>Device power per day (Wh)</label><input type="number" data-chg="set" data-f="powerWh" value="${esc(s.powerWh)}"></div></div>
+ <div class="card"><div class="row"><div><label>Cats</label><input type="text" inputmode="decimal" autocomplete="off" class="num" data-chg="set" data-f="cats" value="${esc(s.cats)}"></div><div><label>Meals per cat per day</label><input type="text" inputmode="decimal" autocomplete="off" class="num" data-chg="set" data-f="catMeals" value="${esc(s.catMeals)}"></div>
+ <div><label>Stove-hours used per day</label><input type="text" inputmode="decimal" autocomplete="off" class="num" data-chg="set" data-f="cookHrs" value="${esc(s.cookHrs)}"></div>
+ <div><label>Device power per day (Wh)</label><input type="text" inputmode="decimal" autocomplete="off" class="num" data-chg="set" data-f="powerWh" value="${esc(s.powerWh)}"></div></div>
  <div class="sub">Device power: stored Wh (power banks, power stations, generator fuel) ÷ (this daily use − solar Wh per day). <a href="#" data-act="powerHelp" style="color:var(--blue)">More</a></div>
  <h3>Rationing multipliers (food, water, cooking)</h3>
- <div class="row"><div><label>Normal</label><input type="number" step="0.05" data-chg="mode" data-f="normal" value="${esc(s.modes.normal)}"></div><div><label>Reduced</label><input type="number" step="0.05" data-chg="mode" data-f="reduced" value="${esc(s.modes.reduced)}"></div><div><label>Strict</label><input type="number" step="0.05" data-chg="mode" data-f="strict" value="${esc(s.modes.strict)}"></div></div>
+ <div class="row"><div><label>Normal</label><input type="text" inputmode="decimal" autocomplete="off" class="num" data-chg="mode" data-f="normal" value="${esc(s.modes.normal)}"></div><div><label>Reduced</label><input type="text" inputmode="decimal" autocomplete="off" class="num" data-chg="mode" data-f="reduced" value="${esc(s.modes.reduced)}"></div><div><label>Strict</label><input type="text" inputmode="decimal" autocomplete="off" class="num" data-chg="mode" data-f="strict" value="${esc(s.modes.strict)}"></div></div>
  <h3>Target tiers (days)</h3>
- <div class="row">${s.tiers.map((x,i)=>`<div><label>Tier ${i+1}</label><input type="number" data-chg="tierv" data-i="${i}" value="${esc(x)}"></div>`).join('')}</div></div>
+ <div class="row">${s.tiers.map((x,i)=>`<div><label>Tier ${i+1}</label><input type="text" inputmode="decimal" autocomplete="off" class="num" data-chg="tierv" data-i="${i}" value="${esc(x)}"></div>`).join('')}</div></div>
  <h2>Offline status</h2>
  <div class="card">${(()=>{const sa=window.matchMedia&&matchMedia('(display-mode: standalone)').matches;const web=/^https?:$/.test(location.protocol);const sw=!!(navigator.serviceWorker&&navigator.serviceWorker.controller);
  return `<div>Version: <b id="appVersion">${esc(APP_VERSION)}</b> <span class="sub" id="cacheVer"></span></div>
  <div>App: <b>${sa?'installed app':web?'in a browser tab':'opened from a file'}</b></div>
- <div>Offline cache: ${sw?'<span class="c-ok">ready, works with no signal</span>':web?'<span class="c-warn">not cached yet: reload once while online</span>':'<span class="sub">not applicable (file on this device)</span>'}</div>
+ <div>Offline cache: <span id="swStatus">${sw?'<span class="c-ok">ready, works with no signal</span>':web?'<span class="c-warn">not cached yet: reload once while online</span>':'<span class="sub">not applicable (file on this device)</span>'}</span></div>
  <div>Persistent storage: ${persisted===true?'<span class="c-ok">granted</span>':persisted===false?'<span class="c-warn">not granted: back up regularly</span>':'unknown'}</div>
  <div>Data is mirrored in two browser stores (localStorage + IndexedDB).</div>
  <div class="sub" style="margin-top:6px">Install: Chrome menu → Install app / Add to Home screen. Then switch on airplane mode and open it once to confirm.</div>`})()}</div>
@@ -1179,6 +1194,10 @@ async function scanStart(){
 function stopScan(){XF.scanning=false;if(XF.stream){XF.stream.getTracks().forEach(t=>t.stop());XF.stream=null}const v=$('#scanVideo');if(v){v.srcObject=null;v.style.display='none'}}
 
 /* ---------- events ---------- */
+// Read a typed number from a field; on junk, put the old value back and say why.
+function numOrRevert(el,old){const n=parseNum(el.value);if(!isFinite(n)||n<0){toast('Type a number, like 2 or 2.5');el.value=old==null?'':old;return null}el.value=n;return n}
+document.addEventListener('focusin',e=>{if(e.target.classList&&e.target.classList.contains('num'))setTimeout(()=>{try{e.target.select()}catch(x){}},0)});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('qtyIn'))e.target.blur()});
 document.addEventListener('click',e=>{
  const t=e.target.closest('[data-act]');
  if(e.target.id==='modalbg'){closeModal();return}
@@ -1230,15 +1249,17 @@ document.addEventListener('change',e=>{
  if(t.id==='m_res'||t.id==='m_cat'){syncRes();return}
  if(t.id==='modeSel'){S.settings.mode=t.value;save();render();return}
  const c=t.dataset.chg;if(!c)return;
- const id=t.dataset.id;
+ const id=t.dataset.id,it0=c==='qty'?S.items.find(i=>i.id===id):null;
  if(c==='cat'){UI.cat=t.value;renderStockList()}
  else if(c==='sort'){UI.sort=t.value;renderStockList()}
  else if(c==='chk'){if(t.checked)S.checks[t.dataset.k]=1;else delete S.checks[t.dataset.k];save();t.closest('.chk').classList.toggle('done',t.checked)}
  else if(c==='info'){const r=S.info.find(i=>i.id===id);if(r){r.value=t.value;save()}}
- else if(c==='pname'||c==='pkcal'||c==='pwater'){const p=S.settings.people.find(x=>x.id===id);if(p){if(c==='pname')p.name=t.value;else if(c==='pkcal')p.kcal=parseFloat(t.value)||0;else p.water=parseFloat(t.value)||0;save()}}
- else if(c==='set'){S.settings[t.dataset.f]=parseFloat(t.value)||0;save()}
- else if(c==='mode'){S.settings.modes[t.dataset.f]=parseFloat(t.value)||1;save()}
- else if(c==='tierv'){const arr=S.settings.tiers.slice();arr[+t.dataset.i]=Math.max(1,parseInt(t.value)||1);arr.sort((a,b)=>a-b);S.settings.tiers=arr;if(!arr.includes(S.settings.tier))S.settings.tier=arr[0];UI.gapTier=null;save();render()}
+ else if(c==='pname'){const p=S.settings.people.find(x=>x.id===id);if(p){p.name=t.value;save()}}
+ else if(c==='pkcal'||c==='pwater'){const p=S.settings.people.find(x=>x.id===id),k=c==='pkcal'?'kcal':'water';if(p){const n=numOrRevert(t,p[k]);if(n!=null){p[k]=n;save()}}}
+ else if(c==='set'){const n=numOrRevert(t,S.settings[t.dataset.f]);if(n!=null){S.settings[t.dataset.f]=n;save()}}
+ else if(c==='mode'){const n=numOrRevert(t,S.settings.modes[t.dataset.f]);if(n!=null){S.settings.modes[t.dataset.f]=n;save()}}
+ else if(c==='qty'){if(it0){const n=numOrRevert(t,it0.qty);if(n!=null){it0.qty=n;save();renderStockList()}}}
+ else if(c==='tierv'){const tv=numOrRevert(t,S.settings.tiers[+t.dataset.i]);if(tv==null)return;const arr=S.settings.tiers.slice();arr[+t.dataset.i]=Math.max(1,Math.round(tv));arr.sort((a,b)=>a-b);S.settings.tiers=arr;if(!arr.includes(S.settings.tier))S.settings.tier=arr[0];UI.gapTier=null;save();render()}
 });
 document.addEventListener('input',e=>{if(e.target.id==='q'){UI.q=e.target.value;renderStockList()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
@@ -1258,8 +1279,9 @@ function showCacheVersion(){
 }
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
  const hadController=!!navigator.serviceWorker.controller;
- navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadController)toast('App updated. Reload to use the new version.')});
- navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{if(UI.view==='data')render()}).catch(()=>{});
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadController)toast('App updated. Reload to use the new version.');const el=$('#swStatus');if(el)el.innerHTML='<span class="c-ok">ready, works with no signal</span>'});
+ // When the offline cache becomes ready, update just the status line: a full redraw would wipe anything being typed.
+ navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{const el=$('#swStatus');if(el&&navigator.serviceWorker.controller)el.innerHTML='<span class="c-ok">ready, works with no signal</span>';showCacheVersion()}).catch(()=>{});
 }
 </script>
 </body>
