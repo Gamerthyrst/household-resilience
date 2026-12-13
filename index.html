@@ -121,7 +121,7 @@ th,td{border-bottom:1px solid var(--line);padding:6px 6px;text-align:left;font-s
 'use strict';
 // App version: the single source of truth. Change it with `node tools/bump-version.mjs`,
 // which also renames the offline cache in sw.js so devices pick up the update.
-const APP_VERSION='1.2.0';
+const APP_VERSION='1.3.0';
 const KEY='household-resilience-v1';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -725,7 +725,7 @@ function saveItem(id,isNew){
  if(isNew)S.items.push(rec);else{const i=S.items.findIndex(x=>x.id===id);if(i>=0){if(S.items[i].sid)rec.sid=S.items[i].sid;S.items[i]=rec}}
  save();closeModal();render();
 }
-function closeModal(){$('#modalbg').classList.remove('on')}
+function closeModal(){$('#modalbg').classList.remove('on');if(typeof stopScan==='function')stopScan();if(XF.timer){clearInterval(XF.timer);XF.timer=null}$('#modal').innerHTML=''}
 
 /* ---------- gaps / shopping ---------- */
 function gapData(tier){
@@ -848,6 +848,9 @@ function vData(){
  <div class="row" style="margin-top:8px"><button class="pri" data-act="export">⬇ Export backup file</button><button data-act="copyData">Copy data as text</button><button data-act="importFile">⬆ Import backup file</button><button data-act="importText">Import from pasted text</button></div>
  <input type="file" id="file" accept=".json,application/json" style="display:none">
  <div class="sub" style="margin-top:8px">Storage status: ${memOnly?'<span class="c-bad">NOT persisting in this browser – export often</span>':'<span class="c-ok">saved in this browser</span>'}. ${S.lastExport?'Last export '+new Date(S.lastExport).toLocaleString('en-GB')+'.':'No export yet.'}</div></div>
+ <h2>Move data with no internet</h2>
+ <div class="card"><div class="sub">Works between two phones in airplane mode. The sending device shows a transfer code as QR codes and as text. The receiving device scans the codes (where the browser can) or pastes the text. A checksum stops a damaged code from being imported. Importing replaces what is on that device.</div>
+ <div class="row" style="margin-top:8px"><button class="pri" data-act="xferOut">Send: show transfer code</button><button data-act="xferIn">Receive: scan or paste</button></div></div>
  <h2>Starter template</h2>
  <div class="card">${(()=>{const n=missingStarter().length;return n?`<div><b>${n} starter item${n>1?'s are':' is'} not in your stock.</b></div>`:'<div class="c-ok">Your stock has every starter item.</div>'})()}
  <div class="sub">Adds starter items you do not have yet, with quantity 0. Your own items, edits and quantities are kept. Nothing is removed.</div>
@@ -899,6 +902,223 @@ function copyText(txt,msg){
  function fallback(){const ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done()}catch(e){toast('Copy failed')}ta.remove()}
 }
 
+/* ---------- offline transfer code ----------
+   Format: HR1<flag>.<base64url payload>.<crc32 hex of the base64 text>
+   flag C = deflate-raw compressed JSON (CompressionStream), J = plain JSON.
+   The JSON is compacted against the starter lists the app already contains:
+   an untouched starter item or info row is not sent at all; a changed one sends
+   only its sid (or label) and what differs; removed ones are listed by sid/label;
+   the sender's starter row count (t) is sent so rows added in later versions are
+   not assumed present. Item ids are rebuilt on the receiving device. */
+const TX_FIELDS=['name','cat','unit','res','val','min','notes'];
+function txErr(m){const e=new Error(m);e.hr=1;return e}
+function packState(s){
+ const T={};TEMPLATE.forEach(t=>T[t.sid]=t);
+ const present=new Set(),items=[];
+ for(const i of s.items){
+  const t=i.sid&&T[i.sid];
+  if(t&&!present.has(i.sid)){present.add(i.sid);
+   const d={};TX_FIELDS.forEach(k=>{if(i[k]!==t[k])d[k]=i[k]});
+   const a=[i.sid,+i.qty||0,i.exp||'',i.loc||'',d];
+   if(!Object.keys(d).length){a.pop();while(a.length>1&&(a[a.length-1]===''||(a.length===2&&a[1]===0)))a.pop()}
+   if(a.length>1)items.push(a);continue}
+  const o={};for(const k in i)if(k!=='id'&&i[k]!==''&&i[k]!=null&&i[k]!==0)o[k]=i[k];items.push(o)}
+ const seedInfo=r=>INFO_SEED.find(x=>x[0]===r.group&&x[1]===r.label);
+ const info=[],seen=new Set();
+ for(const r of s.info){const t=seedInfo(r);
+  if(t&&!seen.has(t[1])){seen.add(t[1]);if(r.value!==t[2])info.push([r.label,r.value])}
+  else info.push([r.group,r.label,r.value])}
+ const st=Object.assign({},s.settings);delete st.people;
+ const outs={};for(const k in s.outages)if(s.outages[k])outs[k]=s.outages[k];
+ return {s:SCHEMA,a:APP_VERSION,t:TEMPLATE.length,st,p:s.settings.people.map(p=>[p.name,p.kcal,p.water]),
+  i:items,x:TEMPLATE.filter(t=>!present.has(t.sid)).map(t=>t.sid),
+  n:info,nx:INFO_SEED.filter(x=>!seen.has(x[1])).map(x=>x[1]),c:s.checks,o:outs};
+}
+function unpackState(p){
+ if(!p||!Array.isArray(p.i)||!p.st)throw txErr('The code does not contain a backup');
+ const T={};TEMPLATE.forEach(t=>T[t.sid]=t);
+ const items=p.i.map(x=>{
+  if(Array.isArray(x)){const t=T[x[0]]||{sid:x[0],cat:'Food',name:x[0],unit:'',res:'',val:0,min:0,notes:''};
+   return Object.assign(starterItem(t),{qty:+x[1]||0,exp:x[2]||'',loc:x[3]||''},x[4]||{})}
+  return Object.assign({id:uid(),cat:'Food',name:'',unit:'',res:'',val:0,min:0,notes:'',qty:0,exp:'',loc:''},x)});
+ const have=new Set(items.map(i=>i.sid).filter(Boolean)),gone=new Set(p.x||[]);
+ TEMPLATE.slice(0,p.t||TEMPLATE.length).forEach(t=>{if(!have.has(t.sid)&&!gone.has(t.sid))items.push(starterItem(t))});
+ const ord={};TEMPLATE.forEach((t,n)=>ord[t.sid]=n);const pos=i=>i.sid in ord?ord[i.sid]:1e6;
+ items.forEach((i,n)=>i._n=n);items.sort((a,b)=>pos(a)-pos(b)||a._n-b._n);items.forEach(i=>delete i._n);
+ const vals={},custom=[];(p.n||[]).forEach(r=>{if(r.length===2)vals[r[0]]=r[1];else custom.push(r)});
+ const ngone=new Set(p.nx||[]);
+ const info=INFO_SEED.filter(x=>!ngone.has(x[1])).map(x=>({id:uid(),group:x[0],label:x[1],value:x[1] in vals?vals[x[1]]:x[2]}))
+  .concat(custom.map(r=>({id:uid(),group:r[0],label:r[1],value:r[2]})));
+ const settings=Object.assign({},p.st,{people:(p.p||[]).map(a=>({id:uid(),name:a[0],kcal:a[1],water:a[2]}))});
+ return {v:1,schema:p.s||SCHEMA,settings,items,info,checks:p.c||{},outages:p.o||{}};
+}
+const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c}return t})();
+function crc32hex(str){let c=0xFFFFFFFF;for(let i=0;i<str.length;i++)c=CRC_T[(c^str.charCodeAt(i))&255]^(c>>>8);return((c^0xFFFFFFFF)>>>0).toString(16).padStart(8,'0')}
+function b64u(bytes){let s='';for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function unb64u(s){const b=atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4));const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
+const pipeBytes=(bytes,stream)=>new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer().then(b=>new Uint8Array(b));
+async function makeTransferCode(){
+ let bytes=new TextEncoder().encode(JSON.stringify(packState(S))),flag='J';
+ if(window.CompressionStream){try{bytes=await pipeBytes(bytes,new CompressionStream('deflate-raw'));flag='C'}catch(e){}}
+ const b=b64u(bytes);return 'HR1'+flag+'.'+b+'.'+crc32hex(b);
+}
+async function readTransferCode(txt){
+ const t=String(txt).replace(/\s+/g,'');
+ const m=/^HR1([CJ])\.([A-Za-z0-9_-]+)\.([0-9a-f]{8})$/.exec(t);
+ if(!m)throw txErr('That is not a complete transfer code');
+ if(crc32hex(m[2])!==m[3])throw txErr('Checksum does not match: the code is damaged or incomplete');
+ let bytes=unb64u(m[2]);
+ if(m[1]==='C'){if(!window.DecompressionStream)throw txErr('This browser cannot unpack compressed codes. Update it or use a backup file.');
+  try{bytes=await pipeBytes(bytes,new DecompressionStream('deflate-raw'))}catch(e){throw txErr('The code could not be unpacked')}}
+ let p;try{p=JSON.parse(new TextDecoder().decode(bytes))}catch(e){throw txErr('The code could not be read')}
+ return unpackState(p);
+}
+// Multi-part QR: each code holds "HRQ<k>/<n>:<piece>"; parts can be scanned in any order.
+const QR_CHUNK=400;
+function splitForQr(code,size){size=size||QR_CHUNK;const n=Math.max(1,Math.ceil(code.length/size)),out=[];for(let k=0;k<n;k++)out.push('HRQ'+(k+1)+'/'+n+':'+code.slice(k*size,(k+1)*size));return out}
+function parseQrPart(s){const m=/^HRQ(\d+)\/(\d+):(.*)$/s.exec(String(s).trim());return m?{k:+m[1],n:+m[2],d:m[3].replace(/\s+/g,'')}:null}
+function joinQrParts(list){
+ const parts=list.map(parseQrPart).filter(Boolean);if(!parts.length)throw txErr('No transfer code parts found');
+ const n=parts[0].n,got={};parts.forEach(p=>{if(p.n===n)got[p.k]=p.d});
+ const miss=[];for(let k=1;k<=n;k++)if(got[k]==null)miss.push(k);
+ if(miss.length)throw txErr('Missing part'+(miss.length>1?'s ':' ')+miss.join(', ')+' of '+n);
+ let s='';for(let k=1;k<=n;k++)s+=got[k];return s;
+}
+// Text pasted into the receive box: a full code, or QR parts one per line.
+async function decodePasted(txt){
+ const t=String(txt).trim();
+ if(/^HRQ\d/.test(t))return readTransferCode(joinQrParts(t.split(/(?=HRQ\d+\/\d+:)/)));
+ if(/^HR1/.test(t))return readTransferCode(t);
+ try{return parseBackup(t)}catch(e){throw txErr('That is not a transfer code or backup text')}
+}
+
+/* ---------- QR encoder (byte mode, error correction M, versions 1-40) ----------
+   Written from the QR Code specification (ISO/IEC 18004). No libraries. */
+const QR_ECC_M=[-1,10,16,26,18,24,16,18,22,22,26,30,22,22,24,24,28,28,26,26,26,26,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28];
+const QR_BLK_M=[-1,1,1,1,2,2,4,4,4,5,5,5,8,9,9,10,10,11,13,14,16,17,17,18,20,21,23,25,26,28,29,31,33,35,37,38,40,43,45,47,49];
+function qrRawModules(v){let r=(16*v+128)*v+64;if(v>=2){const na=Math.floor(v/7)+2;r-=(25*na-10)*na-55;if(v>=7)r-=36}return r}
+const qrDataCw=v=>Math.floor(qrRawModules(v)/8)-QR_ECC_M[v]*QR_BLK_M[v];
+function qrAlign(v){if(v===1)return[];const na=Math.floor(v/7)+2,size=v*4+17,step=v===32?26:Math.ceil((v*4+4)/(na*2-2))*2,r=[6];for(let p=size-7;r.length<na;p-=step)r.splice(1,0,p);return r}
+function gfMul(x,y){let z=0;for(let i=7;i>=0;i--){z=(z<<1)^((z>>>7)*0x11D);z^=((y>>>i)&1)*x}return z&255}
+function rsDivisor(deg){const r=new Array(deg).fill(0);r[deg-1]=1;let root=1;for(let i=0;i<deg;i++){for(let j=0;j<deg;j++){r[j]=gfMul(r[j],root);if(j+1<deg)r[j]^=r[j+1]}root=gfMul(root,2)}return r}
+function rsRemainder(data,div){const r=new Array(div.length).fill(0);for(const b of data){const f=b^r.shift();r.push(0);div.forEach((c,i)=>r[i]^=gfMul(c,f))}return r}
+function qrMatrix(text){
+ const bytes=[...new TextEncoder().encode(text)];
+ let v=1;for(;v<=40;v++){const ccBits=v<10?8:16;if(4+ccBits+bytes.length*8<=qrDataCw(v)*8)break}
+ if(v>40)throw new Error('Too much data for one QR code');
+ const cap=qrDataCw(v),bits=[];const put=(val,n)=>{for(let i=n-1;i>=0;i--)bits.push((val>>>i)&1)};
+ put(4,4);put(bytes.length,v<10?8:16);bytes.forEach(b=>put(b,8));
+ put(0,Math.min(4,cap*8-bits.length));put(0,(8-bits.length%8)%8);
+ for(let pad=0xEC;bits.length<cap*8;pad^=0xEC^0x11)put(pad,8);
+ const data=[];for(let i=0;i<bits.length;i+=8){let b=0;for(let j=0;j<8;j++)b=b<<1|bits[i+j];data.push(b)}
+ // split into blocks, add error correction, interleave
+ const nb=QR_BLK_M[v],eccLen=QR_ECC_M[v],raw=Math.floor(qrRawModules(v)/8),nShort=nb-raw%nb,shortLen=Math.floor(raw/nb),div=rsDivisor(eccLen),blocks=[];
+ for(let i=0,k=0;i<nb;i++){const dat=data.slice(k,k+shortLen-eccLen+(i<nShort?0:1));k+=dat.length;const ecc=rsRemainder(dat,div);if(i<nShort)dat.push(0);blocks.push(dat.concat(ecc))}
+ const cw=[];for(let i=0;i<blocks[0].length;i++)blocks.forEach((b,j)=>{if(i!==shortLen-eccLen||j>=nShort)cw.push(b[i])});
+ // function patterns
+ const size=v*4+17,M=[],F=[];for(let y=0;y<size;y++){M.push(new Array(size).fill(false));F.push(new Array(size).fill(false))}
+ const setF=(x,y,d)=>{M[y][x]=d;F[y][x]=true};
+ for(let i=0;i<size;i++){setF(6,i,i%2===0);setF(i,6,i%2===0)}
+ for(const [cx,cy] of [[3,3],[size-4,3],[3,size-4]])for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){const x=cx+dx,y=cy+dy,d=Math.max(Math.abs(dx),Math.abs(dy));if(x>=0&&x<size&&y>=0&&y<size)setF(x,y,d!==2&&d!==4)}
+ const al=qrAlign(v),last=al.length-1;
+ al.forEach((ax,i)=>al.forEach((ay,j)=>{if((i===0&&j===0)||(i===0&&j===last)||(i===last&&j===0))return;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)setF(ax+dx,ay+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1)}));
+ const drawFormat=mask=>{const d=(0<<3)|mask;let r=d;for(let i=0;i<10;i++)r=(r<<1)^((r>>>9)*0x537);const b=((d<<10)|r)^0x5412,g=i=>((b>>>i)&1)===1;
+  for(let i=0;i<=5;i++)setF(8,i,g(i));setF(8,7,g(6));setF(8,8,g(7));setF(7,8,g(8));for(let i=9;i<15;i++)setF(14-i,8,g(i));
+  for(let i=0;i<8;i++)setF(size-1-i,8,g(i));for(let i=8;i<15;i++)setF(8,size-15+i,g(i));setF(8,size-8,true)};
+ drawFormat(0);
+ if(v>=7){let r=v;for(let i=0;i<12;i++)r=(r<<1)^((r>>>11)*0x1F25);const b=(v<<12)|r;for(let i=0;i<18;i++){const d=((b>>>i)&1)===1,a=size-11+i%3,c=Math.floor(i/3);setF(a,c,d);setF(c,a,d)}}
+ // data modules in the zigzag order
+ let bi=0;for(let right=size-1;right>=1;right-=2){if(right===6)right=5;for(let vert=0;vert<size;vert++)for(let j=0;j<2;j++){const x=right-j,up=((right+1)&2)===0,y=up?size-1-vert:vert;if(!F[y][x]&&bi<cw.length*8){M[y][x]=((cw[bi>>>3]>>>(7-(bi&7)))&1)===1;bi++}}}
+ // try the 8 masks, keep the one with the lowest penalty
+ const maskFn=[(x,y)=>(x+y)%2===0,(x,y)=>y%2===0,(x,y)=>x%3===0,(x,y)=>(x+y)%3===0,(x,y)=>(Math.floor(x/3)+Math.floor(y/2))%2===0,(x,y)=>x*y%2+x*y%3===0,(x,y)=>(x*y%2+x*y%3)%2===0,(x,y)=>((x+y)%2+x*y%3)%2===0];
+ const applyMask=m=>{for(let y=0;y<size;y++)for(let x=0;x<size;x++)if(!F[y][x]&&maskFn[m](x,y))M[y][x]=!M[y][x]};
+ let best=0,bestP=Infinity;
+ for(let m=0;m<8;m++){applyMask(m);drawFormat(m);const p=qrPenalty(M,size);if(p<bestP){bestP=p;best=m}applyMask(m)}
+ applyMask(best);drawFormat(best);
+ return M;
+}
+function qrPenalty(M,size){
+ let p=0,dark=0;
+ const line=get=>{let run=1,s=0,prev=get(0);const seq=[prev?1:0];for(let i=1;i<size;i++){const c=get(i);seq.push(c?1:0);if(c===prev){run++;if(run===5)s+=3;else if(run>5)s++}else{run=1;prev=c}}
+  const str=seq.join('');let k=-1;while((k=str.indexOf('1011101',k+1))>=0){const before=str.slice(Math.max(0,k-4),k),after=str.slice(k+7,k+11);if((k<4||before==='0000')||(k+11>size||after==='0000'))s+=40}return s};
+ for(let y=0;y<size;y++)p+=line(x=>M[y][x]);
+ for(let x=0;x<size;x++)p+=line(y=>M[y][x]);
+ for(let y=0;y<size-1;y++)for(let x=0;x<size-1;x++){const c=M[y][x];if(c===M[y][x+1]&&c===M[y+1][x]&&c===M[y+1][x+1])p+=3}
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++)if(M[y][x])dark++;
+ p+=Math.floor(Math.abs(dark*20-size*size*10)/(size*size))*10;
+ return p;
+}
+function qrCanvas(text,px){
+ const M=qrMatrix(text),n=M.length,q=4,scale=Math.max(2,Math.floor((px||360)/(n+2*q)));
+ const c=document.createElement('canvas');c.width=c.height=(n+2*q)*scale;
+ const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.fillStyle='#000';
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(M[y][x])g.fillRect((x+q)*scale,(y+q)*scale,scale,scale);
+ c.style.cssText='width:100%;max-width:360px;height:auto;image-rendering:pixelated;display:block;margin:0 auto';
+ return c;
+}
+
+/* ---------- transfer UI ---------- */
+const XF={parts:[],idx:0,timer:null,stream:null,scanning:false,got:{}};
+async function openXferOut(){
+ const code=await makeTransferCode();XF.parts=splitForQr(code);XF.idx=0;
+ const n=XF.parts.length;
+ $('#modal').innerHTML=`<h2>Send without internet</h2>
+ <div class="sub">On the other device open Data, then <b>Receive: scan or paste</b>. ${n>1?`Scan all ${n} codes, in any order. Use the arrows or Play to step through them.`:'Scan the code.'}</div>
+ <div id="qrBox" style="background:#fff;padding:8px;border-radius:12px;margin-top:10px"></div>
+ <div class="row" style="margin-top:8px;justify-content:center">${n>1?`<button class="fit" data-act="qrStep" data-v="-1" aria-label="Previous code">◀</button><b class="fit" id="qrLbl" style="text-align:center;min-width:90px"></b><button class="fit" data-act="qrStep" data-v="1" aria-label="Next code">▶</button><button class="fit" data-act="qrPlay" id="qrPlayBtn">▶ Play</button>`:''}</div>
+ <label>Or send this text any offline way (Bluetooth, Nearby Share, USB, or type it in)</label>
+ <textarea id="xferOutText" readonly style="font-family:ui-monospace,monospace;font-size:12px;min-height:110px">${esc(code)}</textarea>
+ <div class="sub">${code.length.toLocaleString('en-GB')} characters · ${code[3]==='C'?'compressed':'not compressed'} · checksum ${esc(code.slice(-8))}</div>
+ <div class="row" style="margin-top:10px"><button class="pri" data-act="xferCopy">Copy text</button><button data-act="closeModal">Done</button></div>`;
+ $('#modalbg').classList.add('on');showQrPart();
+}
+function showQrPart(){
+ const box=$('#qrBox');if(!box)return;box.innerHTML='';
+ try{box.appendChild(qrCanvas(XF.parts[XF.idx],Math.min(520,window.innerWidth-40)))}catch(e){box.innerHTML='<div style="color:#000;padding:20px">Could not draw the QR code. Use the text below.</div>'}
+ const l=$('#qrLbl');if(l)l.textContent=(XF.idx+1)+' of '+XF.parts.length;
+}
+function qrPlay(){
+ if(XF.timer){clearInterval(XF.timer);XF.timer=null;$('#qrPlayBtn').textContent='▶ Play';return}
+ XF.timer=setInterval(()=>{if(!$('#qrBox')){clearInterval(XF.timer);XF.timer=null;return}XF.idx=(XF.idx+1)%XF.parts.length;showQrPart()},1800);
+ $('#qrPlayBtn').textContent='⏸ Pause';
+}
+function openXferIn(){
+ const canScan='BarcodeDetector' in window&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia;
+ $('#modal').innerHTML=`<h2>Receive without internet</h2>
+ ${canScan?`<button class="pri" data-act="scanStart" id="scanBtn" style="width:100%">📷 Scan QR codes with the camera</button>
+ <video id="scanVideo" playsinline muted style="display:none;width:100%;border-radius:12px;margin-top:8px;background:#000"></video>
+ <div class="sub" id="scanStatus" style="margin-top:6px"></div>`:`<div class="alert">This browser cannot scan QR codes itself. Paste the text from the other device instead, or scan the code with your camera app and paste what it shows.</div>`}
+ <label>Paste the transfer code (or backup text)</label>
+ <textarea id="xferText" placeholder="HR1C...." style="font-family:ui-monospace,monospace;font-size:12px;min-height:110px"></textarea>
+ <div class="sub">Importing replaces everything on this device.</div>
+ <div class="row" style="margin-top:10px"><button class="pri" data-act="xferApply">Import</button><button data-act="closeModal">Cancel</button></div>`;
+ $('#modalbg').classList.add('on');
+}
+async function xferApply(){
+ const txt=$('#xferText').value;if(!txt.trim()){toast('Paste the code first');return}
+ let o;try{o=await decodePasted(txt)}catch(e){toast(e.hr?e.message:'That is not a transfer code');return}
+ if(applyImport(o))closeModal();
+}
+async function scanStart(){
+ const st=$('#scanStatus'),video=$('#scanVideo');
+ try{
+  const det=new BarcodeDetector({formats:['qr_code']});
+  XF.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+  video.srcObject=XF.stream;video.style.display='block';await video.play();
+  XF.scanning=true;XF.got={};$('#scanBtn').style.display='none';st.textContent='Point the camera at the code on the other device.';
+  const tick=async()=>{
+   if(!XF.scanning)return;
+   try{for(const c of await det.detect(video)){const raw=c.rawValue||'';
+    if(/^HR1[CJ]\./.test(raw)){$('#xferText').value=raw;stopScan();st.textContent='Code scanned. Tap Import.';return}
+    const p=parseQrPart(raw);if(p){XF.got[p.k]=raw;const have=Object.keys(XF.got).filter(k=>parseQrPart(XF.got[k]).n===p.n).length;
+     st.textContent='Scanned '+have+' of '+p.n+' codes'+(have<p.n?'. Keep going.':'.');
+     if(have>=p.n){$('#xferText').value=Object.values(XF.got).join('\n');stopScan();st.textContent='All '+p.n+' codes scanned. Tap Import.';return}}}}catch(e){}
+   setTimeout(tick,250)};
+  tick();
+ }catch(e){stopScan();st.textContent='Camera not available ('+(e.name||'error')+'). Paste the text instead.'}
+}
+function stopScan(){XF.scanning=false;if(XF.stream){XF.stream.getTracks().forEach(t=>t.stop());XF.stream=null}const v=$('#scanVideo');if(v){v.srcObject=null;v.style.display='none'}}
+
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
  const t=e.target.closest('[data-act]');
@@ -930,7 +1150,14 @@ document.addEventListener('click',e=>{
   case 'export':exportData();render();break;
   case 'copyData':copyText(JSON.stringify(S),'Data copied. Paste it into Import on the other device');break;
   case 'importFile':$('#file').click();break;
-  case 'importText':{const x=prompt('Paste the exported data text:');if(x)importText(x);break}
+  case 'importText':{const x=prompt('Paste the exported data text or a transfer code:');if(x)decodePasted(x).then(applyImport,e=>toast(e.hr?e.message:'That does not look like a backup'));break}
+  case 'xferOut':openXferOut().catch(()=>toast('Could not make a transfer code'));break;
+  case 'xferIn':openXferIn();break;
+  case 'xferApply':xferApply();break;
+  case 'xferCopy':copyText($('#xferOutText').value,'Code copied');break;
+  case 'qrStep':if(XF.parts.length){XF.idx=(XF.idx+(+t.dataset.v)+XF.parts.length)%XF.parts.length;showQrPart()}break;
+  case 'qrPlay':qrPlay();break;
+  case 'scanStart':scanStart();break;
   case 'mergeStarter':openMerge();break;
   case 'mergeApply':applyMerge();break;
   case 'reset':if(confirm('Reset ALL data to the starter template? This cannot be undone.')){S=freshState();save();render()}break;

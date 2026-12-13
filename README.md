@@ -34,10 +34,11 @@ Devices pick up the new version on their next online visit; the app shows "App u
 ## Template updates without a reset
 Data tab > Starter template > "Merge new starter items". It lists starter items you do not have yet and adds the ones you tick with quantity 0. Your own items, edits and quantities are kept. Starter items are matched by a stable id (`sid`), or by name for data made before ids existed.
 
-If you change the starter list in `index.html` (`SEED`): add new rows freely, but do not rename an existing row's sid. To rename an item, give it its old sid as the 8th field so existing data still matches it.
+If you change the starter list in `index.html` (`SEED`): add new rows at the end, and do not change an existing row's sid (transfer codes rely on both). To rename an item, give it its old sid as the 8th field so existing data still matches it.
 
 ## Moving data between devices
 - **Backup file:** Data tab > Export backup file, then import it on the other device. Old backup files from earlier versions still import.
+- **With no internet:** Data tab > Move data with no internet. The sending device shows a transfer code as QR codes (large backups are split across several; scan them in any order) and as text to copy. The receiving device scans with its camera where the browser supports QR scanning (Chrome on Android, Safari on recent iOS), or you paste the text. The code is the data compressed (built-in CompressionStream), base64 encoded, with a CRC-32 checksum so a damaged or incomplete code is rejected rather than half imported. Starter items and info rows you have not changed are not sent, which keeps the code short. The paste box also accepts plain backup text.
 
 Importing replaces what is on the receiving device.
 
