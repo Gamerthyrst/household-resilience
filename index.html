@@ -122,7 +122,7 @@ th,td{border-bottom:1px solid var(--line);padding:6px 6px;text-align:left;font-s
 'use strict';
 // App version: the single source of truth. Change it with `node tools/bump-version.mjs`,
 // which also renames the offline cache in sw.js so devices pick up the update.
-const APP_VERSION='1.6.0';
+const APP_VERSION='1.7.0';
 const KEY='household-resilience-v1';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -268,7 +268,9 @@ const SEED=[
 ['Fuel & Power','Lighter flints (spare)','pack',null,0,1],
 ['Fuel & Power','Solar charger / panel','unit','solar',30,0,'Average Wh per day you really get. A 20 to 30 W folding panel gives roughly 20 to 50 Wh on a UK winter day, several times that in summer. Use the winter figure to be safe.'],
 ['Fuel & Power','Generator','unit',null,0,0,'Counts through its fuel: enter the fuel you store on the Generator fuel line. Outdoors only, never in a garage or porch (carbon monoxide).'],
-['Fuel & Power','Generator fuel (petrol, stabilised)','litre','power',1000,0,'Wh of charging per litre. A small inverter generator gives roughly 1,000 to 1,500 Wh per litre at a steady load, much less nearly idle, so charge a power station from it, not single phones. Petrol goes stale in months unless stabilised: add an expiry date.']
+['Fuel & Power','Generator fuel (petrol, stabilised)','litre','power',1000,0,'Wh of charging per litre. A small inverter generator gives roughly 1,000 to 1,500 Wh per litre at a steady load, much less nearly idle, so charge a power station from it, not single phones. Petrol goes stale in months unless stabilised: add an expiry date.'],
+// Added in 1.7.0
+['Food','Strong white bread flour (1.5 kg bag)','bag','kcal',5100,0,'About 3,400 kcal per kg. Keeps about 12 months unopened in a cool, dry, sealed tub; add the best before date. Needs yeast for bread; dried yeast keeps less long, so check its date too.']
 ];
 // Each starter row gets a stable id (sid) so template updates can be merged into existing stock.
 // The sid is derived from the row's category and name, or given explicitly as an 8th field.

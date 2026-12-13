@@ -8,7 +8,7 @@
 //    the cached copy is used and the cache is refreshed when the network answers.
 //  - Icons and manifest: cache first, refreshed in the background.
 //  - A new worker activates at once (skipWaiting + clients.claim); the page reloads itself.
-const VERSION='hr-v1.6.0';
+const VERSION='hr-v1.7.0';
 const FILES=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png','./icon-512-maskable.png'];
 const PAGE_TIMEOUT=3000;
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting()))});
