@@ -1,9 +1,12 @@
 # Household Resilience (offline PWA)
 
-Files: index.html (the app), sw.js (offline cache), manifest.webmanifest + icons (installable).
+Files: `index.html` (the app), `sw.js` (offline cache), `manifest.webmanifest` + icons (installable).
+Support only, not loaded by the app: `tools/bump-version.mjs` and `.githooks/pre-commit`.
+
+No build step, no dependencies, no network requests. Data stays in the browser (localStorage, mirrored to IndexedDB).
 
 ## Host once (GitHub Pages)
-1. Create a repo, add these files at the top level, push.
+1. Push these files to the top level of a repo.
 2. Settings > Pages > deploy from the main branch (root).
 3. On each device, open the https address once while online, let it finish loading.
 4. Android Chrome: menu > Install app. Desktop Chrome/Edge: install icon in the address bar.
@@ -12,5 +15,25 @@ Files: index.html (the app), sw.js (offline cache), manifest.webmanifest + icons
 ## Without hosting
 index.html also runs on its own from a file on a laptop/PC (Chrome, Edge, Firefox). On phones it is less reliable, so prefer the hosted install.
 
-## Updating
-Edit index.html, bump VERSION in sw.js, push. Devices pick up the new version on their next online visit.
+## Versions and updating
+The version lives in one place: `const APP_VERSION='x.y.z'` near the top of the script in `index.html`. It is shown on the Data tab.
+The service worker cache name in `sw.js` is always `hr-v` + that version, so a new version means a new offline cache and devices download the update.
+
+Do not edit either by hand. Use the script (needs Node, nothing to install):
+
+```
+node tools/bump-version.mjs          # patch: 1.2.3 -> 1.2.4
+node tools/bump-version.mjs minor    # 1.2.3 -> 1.3.0
+node tools/bump-version.mjs --check  # confirm sw.js matches index.html
+```
+
+Optional automatic bump: run `git config core.hooksPath .githooks` once in your clone. After that, every commit that touches the app files bumps the patch version (or, if you changed `APP_VERSION` yourself, copies it into `sw.js`). The hook re-stages the whole of `index.html` and `sw.js`, so commit those files whole rather than in parts.
+
+Devices pick up the new version on their next online visit; the app shows "App updated. Reload" when it is ready.
+
+## Moving data between devices
+- **Backup file:** Data tab > Export backup file, then import it on the other device. Old backup files from earlier versions still import.
+
+Importing replaces what is on the receiving device.
+
+Never store passwords or account numbers in this app.

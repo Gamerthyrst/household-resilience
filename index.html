@@ -119,6 +119,9 @@ th,td{border-bottom:1px solid var(--line);padding:6px 6px;text-align:left;font-s
    Data lives in this browser (localStorage). Export backups!
    ========================================================= */
 'use strict';
+// App version: the single source of truth. Change it with `node tools/bump-version.mjs`,
+// which also renames the offline cache in sw.js so devices pick up the update.
+const APP_VERSION='1.1.0';
 const KEY='household-resilience-v1';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -565,6 +568,7 @@ function render(){
  $('#view').innerHTML=(V[UI.view]||vDash)();
  if(UI.view==='dash')renderOutages();
  if(UI.view==='stock')renderStockList();
+ if(UI.view==='data')showCacheVersion();
  window.scrollTo(0,0);
 }
 function toast(msg){const t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
@@ -794,7 +798,8 @@ function vData(){
  <div class="row">${s.tiers.map((x,i)=>`<div><label>Tier ${i+1}</label><input type="number" data-chg="tierv" data-i="${i}" value="${esc(x)}"></div>`).join('')}</div></div>
  <h2>Offline status</h2>
  <div class="card">${(()=>{const sa=window.matchMedia&&matchMedia('(display-mode: standalone)').matches;const web=/^https?:$/.test(location.protocol);const sw=!!(navigator.serviceWorker&&navigator.serviceWorker.controller);
- return `<div>App: <b>${sa?'installed app':web?'in a browser tab':'opened from a file'}</b></div>
+ return `<div>Version: <b id="appVersion">${esc(APP_VERSION)}</b> <span class="sub" id="cacheVer"></span></div>
+ <div>App: <b>${sa?'installed app':web?'in a browser tab':'opened from a file'}</b></div>
  <div>Offline cache: ${sw?'<span class="c-ok">ready, works with no signal</span>':web?'<span class="c-warn">not cached yet: reload once while online</span>':'<span class="sub">not applicable (file on this device)</span>'}</div>
  <div>Persistent storage: ${persisted===true?'<span class="c-ok">granted</span>':persisted===false?'<span class="c-warn">not granted: back up regularly</span>':'unknown'}</div>
  <div>Data is mirrored in two browser stores (localStorage + IndexedDB).</div>
@@ -891,7 +896,15 @@ const h=location.hash.slice(1);if(TABS.some(t=>t[0]===h))UI.view=h;
  try{if(navigator.storage&&navigator.storage.persist)persisted=await navigator.storage.persist()}catch(e){}
  ready=true;save(true);render();
 })();
+function showCacheVersion(){
+ const el=$('#cacheVer');if(!el||!window.caches)return;
+ caches.keys().then(ks=>{const k=ks.filter(x=>x.startsWith('hr-'));if(!k.length||!$('#cacheVer'))return;
+  const match=k.includes('hr-v'+APP_VERSION);
+  $('#cacheVer').innerHTML=match?'(offline cache '+esc(k.join(', '))+')':'<span class="c-warn">(offline cache '+esc(k.join(', '))+': updating, reload when back online)</span>'}).catch(()=>{});
+}
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
+ const hadController=!!navigator.serviceWorker.controller;
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadController)toast('App updated. Reload to use the new version.')});
  navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{if(UI.view==='data')render()}).catch(()=>{});
 }
 </script>

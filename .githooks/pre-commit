@@ -1,0 +1,12 @@
+#!/bin/sh
+# Bumps the app version (patch) when app files are committed and the version
+# was not already changed by hand, so every deploy gets a new offline cache.
+# Enable once per clone:  git config core.hooksPath .githooks
+app=$(git diff --cached --name-only -- index.html sw.js manifest.webmanifest '*.png')
+[ -z "$app" ] && exit 0
+command -v node >/dev/null 2>&1 || { echo "pre-commit: node not found, skipping version bump"; exit 0; }
+if git diff --cached -U0 -- index.html | grep -q "^+const APP_VERSION="; then
+  node tools/bump-version.mjs --sync && git add sw.js
+else
+  node tools/bump-version.mjs patch && git add index.html sw.js
+fi
