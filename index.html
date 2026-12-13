@@ -122,7 +122,7 @@ th,td{border-bottom:1px solid var(--line);padding:6px 6px;text-align:left;font-s
 'use strict';
 // App version: the single source of truth. Change it with `node tools/bump-version.mjs`,
 // which also renames the offline cache in sw.js so devices pick up the update.
-const APP_VERSION='1.5.0';
+const APP_VERSION='1.6.0';
 const KEY='household-resilience-v1';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -911,7 +911,8 @@ function vData(){
  <div class="row">${s.tiers.map((x,i)=>`<div><label>Tier ${i+1}</label><input type="text" inputmode="decimal" autocomplete="off" class="num" data-chg="tierv" data-i="${i}" value="${esc(x)}"></div>`).join('')}</div></div>
  <h2>Offline status</h2>
  <div class="card">${(()=>{const sa=window.matchMedia&&matchMedia('(display-mode: standalone)').matches;const web=/^https?:$/.test(location.protocol);const sw=!!(navigator.serviceWorker&&navigator.serviceWorker.controller);
- return `<div>Version: <b id="appVersion">${esc(APP_VERSION)}</b> <span class="sub" id="cacheVer"></span></div>
+ return `<div class="row" style="flex-wrap:wrap"><div style="flex:1 1 200px">Version: <b id="appVersion">${esc(APP_VERSION)}</b> <span class="sub" id="cacheVer"></span></div><button class="sm fit" data-act="checkUpdates">⟳ Check for updates</button></div>
+ <div class="sub" id="updStatus"></div>
  <div>App: <b>${sa?'installed app':web?'in a browser tab':'opened from a file'}</b></div>
  <div>Offline cache: <span id="swStatus">${sw?'<span class="c-ok">ready, works with no signal</span>':web?'<span class="c-warn">not cached yet: reload once while online</span>':'<span class="sub">not applicable (file on this device)</span>'}</span></div>
  <div>Persistent storage: ${persisted===true?'<span class="c-ok">granted</span>':persisted===false?'<span class="c-warn">not granted: back up regularly</span>':'unknown'}</div>
@@ -928,7 +929,7 @@ function vData(){
  <h2>Starter template</h2>
  <div class="card">${(()=>{const n=missingStarter().length;return n?`<div><b>${n} starter item${n>1?'s are':' is'} not in your stock.</b></div>`:'<div class="c-ok">Your stock has every starter item.</div>'})()}
  <div class="sub">Adds starter items you do not have yet, with quantity 0. Your own items, edits and quantities are kept. Nothing is removed.</div>
- <div style="margin-top:8px"><button data-act="mergeStarter">Merge new starter items into my stock</button></div></div>
+ <div style="margin-top:8px"><button data-act="mergeStarter">Merge new starter items into my stock</button></div><div class="sub" id="mergeStatus" style="margin-top:6px"></div></div>
  <div class="card"><h3 style="margin-top:0">Danger zone</h3><button class="bad" data-act="reset">Reset everything to the starter template</button></div>
  <div class="sub">Tip: save this HTML file on every device (not just in a browser tab) and, if you can, add a printed copy of the binder. Do not store passwords or bank details here.</div>`;
 }
@@ -955,9 +956,11 @@ function importText(txt){
  let o;try{o=parseBackup(txt)}catch(e){toast('That does not look like a backup file');return false}
  return applyImport(o);
 }
+function mergeMsg(h){const el=$('#mergeStatus');if(el)el.innerHTML=h;}
 function openMerge(){
- const miss=missingStarter();
- if(!miss.length){toast('Nothing to add: you already have every starter item');return}
+ let miss;try{miss=missingStarter()}catch(e){mergeMsg('<span class="c-bad">Could not check the starter list: '+esc(e.message)+'</span>');toast('Merge failed: '+e.message);return}
+ if(!miss.length){const m='Nothing new to add. You already have all '+TEMPLATE.length+' starter items in version '+APP_VERSION+'. If you expected new items, tap Check for updates at the top of this tab.';
+  mergeMsg('<span class="c-ok">'+esc(m)+'</span>');toast('Nothing new to add');return}
  $('#modal').innerHTML=`<h2>Merge starter items</h2>
  <div class="sub">These starter items are not in your stock. Ticked ones are added with quantity 0. Untick any you removed on purpose.</div>
  <div class="card" style="margin-top:8px;max-height:50vh;overflow:auto">${miss.map(t=>`<label class="chk" style="margin:0;color:var(--text);font-size:15px"><input type="checkbox" class="mergeChk" value="${esc(t.sid)}" checked><span>${esc(t.name)} <span class="sub">${esc(t.cat)}</span></span></label>`).join('')}</div>
@@ -965,10 +968,14 @@ function openMerge(){
  $('#modalbg').classList.add('on');
 }
 function applyMerge(){
- const pick=new Set([...document.querySelectorAll('.mergeChk:checked')].map(c=>c.value));
- const add=missingStarter().filter(t=>pick.has(t.sid)).map(starterItem);
- S.items.push(...add);save();closeModal();render();
- toast(add.length?'Added '+add.length+' starter item'+(add.length>1?'s':''):'Nothing added');
+ try{
+  const pick=new Set([...document.querySelectorAll('.mergeChk:checked')].map(c=>c.value));
+  const add=missingStarter().filter(t=>pick.has(t.sid)).map(starterItem);
+  S.items.push(...add);save();closeModal();render();
+  const m=add.length?'Added '+add.length+' starter item'+(add.length>1?'s':'')+' with quantity 0: '+add.map(i=>i.name).join(', ')+'. Find them on the Stock tab.':'Nothing added: no items were ticked.';
+  mergeMsg('<span class="'+(add.length?'c-ok':'c-warn')+'">'+esc(m)+'</span>');
+  toast(add.length?'Added '+add.length+' starter item'+(add.length>1?'s':''):'Nothing added');
+ }catch(e){closeModal();mergeMsg('<span class="c-bad">Merge failed: '+esc(e.message)+'. Your data was not changed.</span>');toast('Merge failed')}
 }
 function copyText(txt,msg){
  const done=()=>toast(msg||'Copied');
@@ -1238,6 +1245,8 @@ document.addEventListener('click',e=>{
   case 'qrPlay':qrPlay();break;
   case 'scanStart':scanStart();break;
   case 'mergeStarter':openMerge();break;
+  case 'checkUpdates':checkForUpdates();break;
+  case 'reloadApp':sessionStorage.removeItem('hr-upd-reload');location.reload();break;
   case 'powerHelp':e.preventDefault();openPowerHelp();break;
   case 'mergeApply':applyMerge();break;
   case 'reset':if(confirm('Reset ALL data to the starter template? This cannot be undone.')){S=freshState();save();render()}break;
@@ -1277,11 +1286,68 @@ function showCacheVersion(){
   const match=k.includes('hr-v'+APP_VERSION);
   $('#cacheVer').innerHTML=match?'(offline cache '+esc(k.join(', '))+')':'<span class="c-warn">(offline cache '+esc(k.join(', '))+': updating, reload when back online)</span>'}).catch(()=>{});
 }
-if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
+/* ---------- updates ----------
+   The service worker loads the page network first, so an online open gets the latest page.
+   When a new worker takes over, the page reloads itself once, unless you are in the middle of
+   typing or editing, in which case a banner offers the reload. */
+const UPD={reg:null,lastCheck:0,wanted:false};
+const swOK=()=>'serviceWorker' in navigator&&/^https?:$/.test(location.protocol);
+function busyEditing(){const a=document.activeElement;return $('#modalbg').classList.contains('on')||!!(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))}
+function showUpdateBanner(){
+ if($('#updBanner'))return;const d=document.createElement('div');d.id='updBanner';
+ d.style.cssText='position:fixed;left:8px;right:8px;bottom:12px;z-index:70;background:var(--acc);color:#1a1200;border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;font-weight:600;box-shadow:0 4px 18px #0008';
+ d.innerHTML='<span style="flex:1">A new version is ready.</span><button class="sm" data-act="reloadApp" style="background:#1a1200;color:#fff;border-color:#1a1200">Reload</button>';
+ document.body.appendChild(d);
+}
+function reloadForUpdate(){
+ // never loop: at most one automatic reload per 15 seconds
+ const last=+sessionStorage.getItem('hr-upd-reload')||0;
+ if(Date.now()-last<15000){showUpdateBanner();return}
+ if(busyEditing()&&!UPD.wanted){showUpdateBanner();return}
+ sessionStorage.setItem('hr-upd-reload',String(Date.now()));location.reload();
+}
+function checkSoon(force){
+ if(!UPD.reg||!navigator.onLine)return;
+ if(!force&&Date.now()-UPD.lastCheck<30000)return;
+ UPD.lastCheck=Date.now();UPD.reg.update().catch(()=>{});
+}
+function setUpdStatus(h){const el=$('#updStatus');if(el)el.innerHTML=h}
+async function checkForUpdates(){
+ if(!swOK()){setUpdStatus('Updates come with the hosted app. This copy is a file on this device.');return}
+ if(!navigator.onLine){setUpdStatus('<span class="c-warn">No connection. Try again when you are online.</span>');return}
+ setUpdStatus('Checking…');
+ let latest=null;
+ try{const r=await fetch('sw.js?check='+Date.now(),{cache:'no-store'});const m=/hr-v(\d+\.\d+\.\d+)/.exec(await r.text());latest=m&&m[1]}
+ catch(e){setUpdStatus('<span class="c-warn">Could not reach the server. Try again when you have signal.</span>');return}
+ if(!latest){setUpdStatus('<span class="c-warn">Could not read the latest version.</span>');return}
+ if(latest===APP_VERSION){setUpdStatus('<span class="c-ok">You have the latest version ('+esc(latest)+').</span>');checkSoon(true);return}
+ setUpdStatus('Updating to '+esc(latest)+'…');UPD.wanted=true;
+ try{if(UPD.reg)await UPD.reg.update()}catch(e){}
+ setTimeout(()=>{sessionStorage.removeItem('hr-upd-reload');location.reload()},4000); // if the new worker has not reloaded us already
+}
+function showCacheVersion(){
+ const el=$('#cacheVer');if(!el||!window.caches)return;
+ caches.keys().then(ks=>{const k=ks.filter(x=>x.startsWith('hr-'));if(!k.length||!$('#cacheVer'))return;
+  const match=k.includes('hr-v'+APP_VERSION);
+  $('#cacheVer').innerHTML=match?'(offline cache '+esc(k.join(', '))+')':'<span class="c-warn">(offline cache '+esc(k.join(', '))+': a newer version is downloaded. Tap Check for updates.)</span>'}).catch(()=>{});
+}
+if(swOK()){
  const hadController=!!navigator.serviceWorker.controller;
- navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadController)toast('App updated. Reload to use the new version.');const el=$('#swStatus');if(el)el.innerHTML='<span class="c-ok">ready, works with no signal</span>'});
- // When the offline cache becomes ready, update just the status line: a full redraw would wipe anything being typed.
- navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{const el=$('#swStatus');if(el&&navigator.serviceWorker.controller)el.innerHTML='<span class="c-ok">ready, works with no signal</span>';showCacheVersion()}).catch(()=>{});
+ const ready=()=>{const el=$('#swStatus');if(el)el.innerHTML='<span class="c-ok">ready, works with no signal</span>';showCacheVersion()};
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{
+  ready();
+  if(!hadController&&!UPD.wanted)return; // first install: this page is already current
+  // Ask the new worker which version it serves; reload only if it differs from this page.
+  const c=navigator.serviceWorker.controller;let answered=false;
+  const onMsg=e=>{if(!e.data||!e.data.version)return;answered=true;navigator.serviceWorker.removeEventListener('message',onMsg);if(e.data.version!=='hr-v'+APP_VERSION)reloadForUpdate()};
+  navigator.serviceWorker.addEventListener('message',onMsg);
+  try{c.postMessage('version')}catch(e){}
+  setTimeout(()=>{if(!answered){navigator.serviceWorker.removeEventListener('message',onMsg);reloadForUpdate()}},1500);
+ });
+ // updateViaCache 'none': the browser's HTTP cache never hides a new sw.js.
+ navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{UPD.reg=reg;checkSoon(true);return navigator.serviceWorker.ready}).then(ready).catch(()=>{});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkSoon(false)});
+ window.addEventListener('online',()=>checkSoon(true));
 }
 </script>
 </body>

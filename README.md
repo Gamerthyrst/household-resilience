@@ -29,7 +29,12 @@ node tools/bump-version.mjs --check  # confirm sw.js matches index.html
 
 Optional automatic bump: run `git config core.hooksPath .githooks` once in your clone. After that, every commit that touches the app files bumps the patch version (or, if you changed `APP_VERSION` yourself, copies it into `sw.js`). The hook re-stages the whole of `index.html` and `sw.js`, so commit those files whole rather than in parts.
 
-Devices pick up the new version on their next online visit; the app shows "App updated. Reload" when it is ready.
+### How devices get updates (1.6.0 and later)
+- The service worker loads the page **network first**: opening the app while online always shows the latest version. If the connection is slow (over 3 seconds) or down, the saved copy opens instead.
+- The app checks for a new version when it opens, when you switch back to it, and when the connection returns. A new version takes over at once and the app reloads itself, unless you are typing or editing, in which case a "A new version is ready. Reload" banner appears.
+- Data tab > **Check for updates** checks now and reloads into the new version.
+
+Devices still on 1.5.0 or older (their old worker loads the saved copy first) need **two** opens once: the first open downloads 1.6.0 in the background, the second shows it. In the installed app, "open" means fully closing it (swipe it away in recent apps) and starting it again. After that, one open is enough.
 
 ## Template updates without a reset
 Data tab > Starter template > "Merge new starter items". It lists starter items you do not have yet and adds the ones you tick with quantity 0. Your own items, edits and quantities are kept. Starter items are matched by a stable id (`sid`), or by name for data made before ids existed.
