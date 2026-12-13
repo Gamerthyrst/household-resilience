@@ -121,7 +121,7 @@ th,td{border-bottom:1px solid var(--line);padding:6px 6px;text-align:left;font-s
 'use strict';
 // App version: the single source of truth. Change it with `node tools/bump-version.mjs`,
 // which also renames the offline cache in sw.js so devices pick up the update.
-const APP_VERSION='1.3.0';
+const APP_VERSION='1.4.0';
 const KEY='household-resilience-v1';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -132,15 +132,16 @@ const todayD=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
 const daysTo=iso=>iso?Math.round((new Date(iso+'T00:00:00')-todayD())/86400000):null;
 const dateGB=iso=>iso?new Date(iso+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
 
-const CATS=['Food','Water','Fuel & Power','Medical','Pets','Sanitation & Hygiene','Warmth & Shelter','Tools & Kit','Documents & Cash','Growing & Trade'];
+const CATS=['Food','Water','Fuel & Power','Medical','Pets','Sanitation & Hygiene','Household','Warmth & Shelter','Tools & Kit','Documents & Cash','Growing & Trade'];
 const RES={
  kcal :{name:'Food',unit:'kcal',valLabel:'kcal in each unit',icon:'🍲'},
  water:{name:'Water',unit:'litres',valLabel:'litres in each unit',icon:'💧'},
  cook :{name:'Cooking fuel',unit:'stove-hours',valLabel:'stove burn-hours per unit',icon:'🔥'},
  power:{name:'Device power',unit:'Wh',valLabel:'watt-hours (Wh) per unit',icon:'🔋'},
- pet  :{name:'Cat food',unit:'cat-meals',valLabel:'cat-meals per unit',icon:'🐈'}
+ pet  :{name:'Cat food',unit:'cat-meals',valLabel:'cat-meals per unit',icon:'🐈'},
+ solar:{name:'Solar charging',unit:'Wh/day',valLabel:'average Wh per day each one really produces (use a winter figure)',icon:'☀️',daily:1}
 };
-const RK=Object.keys(RES);
+const RK=Object.keys(RES).filter(k=>!RES[k].daily); // resources with a days-of-supply card; daily ones offset use instead
 
 /* ---------- starter stock (quantities start at 0 – fill in what you really have) ---------- */
 // [category, name, unit, resource, value-per-unit, minimum, notes]
@@ -171,7 +172,7 @@ const SEED=[
 ['Fuel & Power','Gas canisters for camping stove','canister','cook',1.5,0,'Conservative burn time – check your stove and canister'],
 ['Fuel & Power','Camping stove','unit',null,0,1],
 ['Fuel & Power','Power banks (10,000 mAh ≈ 37 Wh)','unit','power',37,0],
-['Fuel & Power','Large power station / solar charger','unit',null,0,0,'If you have one, set Wh per unit instead'],
+['Fuel & Power','Power station / large battery','unit','power',300,0,'Set the Wh it stores (printed on it). Counts as stored device power. Recharge it from solar or a generator.','fuel-large-power-station-solar-charger'],
 ['Fuel & Power','Wind-up / battery radio','unit',null,0,1],
 ['Fuel & Power','Spare batteries (AA/AAA)','pack',null,0,0],
 ['Fuel & Power','Torches / head torches','unit',null,0,4],
@@ -238,7 +239,23 @@ const SEED=[
 ['Growing & Trade','Trade: jam / honey jars','jar',null,0,0],
 ['Growing & Trade','Trade: toothbrushes / wet wipes','pack',null,0,0],
 ['Growing & Trade','Trade: sewing kit','kit',null,0,0],
-['Growing & Trade','Trade: seeds / seedlings to swap','packet',null,0,0]
+['Growing & Trade','Trade: seeds / seedlings to swap','packet',null,0,0],
+// Added in 1.4.0. Keep adding new rows at the end (transfer codes rely on the order).
+['Food','Wheat biscuit cereal (24-pack box)','box','kcal',1600,0,'About 68 kcal per biscuit'],
+['Food','Instant mashed potato (dried)','tub','kcal',600,0,'About 175 g tub; check the label'],
+['Food','Dried macaroni cheese','packet','kcal',450,0,'Needs water and a little fuel to cook'],
+['Food','Lard / cooking fat (250 g block)','block','kcal',2250,0,'Very calorie dense; keep cool'],
+['Medical','Diarrhoea relief','box',null,0,1,'Use with rehydration salts; follow the packet'],
+['Medical','Antiseptic cream','tube',null,0,1],
+['Medical','Disposable gloves','box',null,0,1],
+['Medical','Multivitamins (adult)','tub',null,0,1,'Matters more in long outages with a narrow diet'],
+['Medical','Children\'s multivitamins','tub',null,0,1,'Set the minimum to 0 if there are no children'],
+['Household','Kitchen / antibacterial wipes','pack',null,0,2],
+['Household','Food / freezer bags','roll',null,0,2],
+['Fuel & Power','Lighter flints (spare)','pack',null,0,1],
+['Fuel & Power','Solar charger / panel','unit','solar',30,0,'Average Wh per day you really get. A 20 to 30 W folding panel gives roughly 20 to 50 Wh on a UK winter day, several times that in summer. Use the winter figure to be safe.'],
+['Fuel & Power','Generator','unit',null,0,0,'Counts through its fuel: enter the fuel you store on the Generator fuel line. Outdoors only, never in a garage or porch (carbon monoxide).'],
+['Fuel & Power','Generator fuel (petrol, stabilised)','litre','power',1000,0,'Wh of charging per litre. A small inverter generator gives roughly 1,000 to 1,500 Wh per litre at a steady load, much less nearly idle, so charge a power station from it, not single phones. Petrol goes stale in months unless stabilised: add an expiry date.']
 ];
 // Each starter row gets a stable id (sid) so template updates can be merged into existing stock.
 // The sid is derived from the row's category and name, or given explicitly as an 8th field.
@@ -358,6 +375,13 @@ const PLANS=[
 ];
 
 /* ---------- guides ---------- */
+const POWER_HELP=`<ul>
+<li><b>Daily use</b> is set on the Data tab (Device power per day, in Wh). A phone charge is roughly 12 to 18 Wh; a 10,000 mAh power bank holds about 37 Wh.</li>
+<li><b>Stored power</b> counts towards days of supply: power banks, power stations and batteries (Wh each), and <b>generator fuel</b> (litres × Wh per litre). The generator itself adds nothing without fuel.</li>
+<li><b>Solar</b> is daily income, not storage. Its Wh per day are taken off your daily use; the store covers the rest. If solar covers all of it, days show as ∞, but only on days like the one you entered, so use a cloudy winter figure.</li>
+<li>Expired lines (for example stale petrol with an expiry date) are not counted.</li>
+<li>Days of device power = stored Wh ÷ (daily use − solar Wh per day).</li>
+<li><b>Never run a generator indoors</b>, in a garage, shed or porch, or near windows (carbon monoxide).</li></ul>`;
 const GUIDES=[
 {t:'Water: how much, storing, treating',h:`<ul>
 <li><b>Plan for about 3–4 litres per person per day</b> for drinking, cooking and basic hygiene. Bare drinking minimum is around 2 L; more for children in warmth, illness or heavy activity.</li>
@@ -406,6 +430,7 @@ const GUIDES=[
 <li>Download offline maps for your area on every phone while you have internet.</li>
 <li>Agree check-in times, meeting points and who collects the children. Write them in the Info tab and print the binder.</li>
 <li>Digital (broadband) landlines stop in a power cut.</li></ul>`},
+{t:'Power: how device power is counted',h:POWER_HELP},
 {t:'Rationing and morale',h:`<ul>
 <li>Use Normal / Reduced / Strict in the header. Decide as a household and review every few days.</li>
 <li>Growing children and anyone unwell eat properly first; reduce adult portions first.</li>
@@ -515,9 +540,11 @@ function freshState(){
 }
 function starterItem(t){return {id:uid(),sid:t.sid,cat:t.cat,name:t.name,unit:t.unit,res:t.res,val:t.val,min:t.min,notes:t.notes,qty:0,exp:'',loc:''}}
 // Give items made before sids existed the sid of the starter row with the same name.
+// A sid is made from the row's original name, so data saved before a row was renamed still matches it.
+const sidName=sid=>sid.replace(/^[^-]*-/,'');
 function backfillSids(items){
  const used=new Set(items.map(i=>i.sid).filter(Boolean));
- const byName={};TEMPLATE.forEach(t=>{byName[normName(t.name)]=t.sid});
+ const byName={};TEMPLATE.forEach(t=>{byName[normName(sidName(t.sid))]=t.sid;byName[normName(t.name)]=t.sid});
  for(const i of items){if(i.sid)continue;const sid=byName[normName(i.name)];if(sid&&!used.has(sid)){i.sid=sid;used.add(sid)}}
  return items;
 }
@@ -525,7 +552,7 @@ function backfillSids(items){
 function missingStarter(items){
  items=items||S.items;backfillSids(items);
  const sids=new Set(items.map(i=>i.sid).filter(Boolean)),names=new Set(items.map(i=>normName(i.name)));
- return TEMPLATE.filter(t=>!sids.has(t.sid)&&!names.has(normName(t.name)));
+ return TEMPLATE.filter(t=>!sids.has(t.sid)&&!names.has(normName(t.name))&&!names.has(normName(sidName(t.sid))));
 }
 // Bring data from any older version (or a partial backup) up to the current shape.
 // Missing fields get defaults; nothing the user entered is dropped.
@@ -540,6 +567,8 @@ function migrate(o){
  if(!s.tiers.includes(s.tier))s.tier=s.tiers[0];
  o.items=(Array.isArray(o.items)?o.items:[]).filter(i=>i&&typeof i==='object').map(i=>Object.assign({id:uid(),cat:'Food',name:'',unit:'',res:'',val:0,min:0,notes:'',qty:0,exp:'',loc:''},i));
  backfillSids(o.items);
+ // 1.4.0: the old 'Large power station / solar charger' row counted nothing. Upgrade it if never edited.
+ o.items.forEach(i=>{if(i.sid==='fuel-large-power-station-solar-charger'&&i.name==='Large power station / solar charger'&&!i.res&&!(+i.val)&&!(+i.qty)){const t=TEMPLATE.find(x=>x.sid===i.sid);Object.assign(i,{name:t.name,res:t.res,val:t.val,notes:t.notes})}});
  o.info=Array.isArray(o.info)?o.info.map(r=>Object.assign({id:uid(),group:'Other',label:'',value:''},r)):f.info;
  o.checks=o.checks&&typeof o.checks==='object'?o.checks:{};
  o.outages=Object.assign({},f.outages,o.outages||{});
@@ -570,10 +599,20 @@ function demand(){
  const s=S.settings,m=s.modes[s.mode]||1;
  return {kcal:s.people.reduce((a,p)=>a+(+p.kcal||0),0)*m,
   water:s.people.reduce((a,p)=>a+(+p.water||0),0)*m,
-  cook:(+s.cookHrs||0)*m,power:+s.powerWh||0,pet:(+s.cats||0)*(+s.catMeals||0)};
+  cook:(+s.cookHrs||0)*m,power:Math.max(0,(+s.powerWh||0)-solarDaily()),pet:(+s.cats||0)*(+s.catMeals||0)};
+}
+// Device power model: batteries, power banks and generator fuel are STORED Wh (supply).
+// Solar chargers add Wh every day, so they reduce the daily use the store has to cover.
+function solarDaily(){return S.items.reduce((a,i)=>a+(i.res==='solar'?(+i.qty||0)*(+i.val||0):0),0)}
+// Items that look like power sources but do not count yet (no resource chosen, or no Wh set).
+// A generator itself is not counted; its stored fuel is.
+const POWER_RE=/generator|solar|power ?station|large battery|power ?bank|leisure battery/i;
+function uncountedPower(){
+ const fuel=S.items.some(i=>i.res==='power'&&(+i.qty||0)>0&&/fuel|petrol|diesel|lpg/i.test(i.name));
+ return S.items.filter(i=>(+i.qty||0)>0&&POWER_RE.test(i.name)&&!/fuel|petrol|diesel/i.test(i.name)&&(!i.res||!RES[i.res]||!(+i.val>0))&&!(/generator/i.test(i.name)&&!i.res&&fuel));
 }
 function supply(){
- const o={kcal:0,water:0,cook:0,power:0,pet:0};
+ const o={kcal:0,water:0,cook:0,power:0,pet:0,solar:0};
  for(const it of S.items){
   if(!it.res||!RES[it.res])continue;
   const d=daysTo(it.exp);if(d!==null&&d<0)continue; // expired = not counted
@@ -613,6 +652,12 @@ function render(){
 function toast(msg){const t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
 
 /* ---------- dashboard ---------- */
+function powerNote(sp){
+ const sol=sp.solar,use=+S.settings.powerWh||0,unc=uncountedPower();let h='';
+ if(sol>0)h+=`<div class="sub">☀️ Solar adds about ${fmt(sol)} Wh/day of your ${fmt(use)} Wh/day${sol>=use?': <span class="c-ok">covers daily use on a typical day</span>':''}</div>`;
+ if(unc.length)h+=`<div class="sub c-warn" style="margin-top:4px">Not counted yet: ${unc.map(i=>`<a href="#" data-act="edit" data-id="${i.id}" style="color:var(--warn)">${esc(i.name)}</a>`).join(', ')}. Tap to set how it counts.</div>`;
+ return h+`<div class="sub"><a href="#" data-act="powerHelp" style="color:var(--blue)">How device power is counted</a></div>`;
+}
 const OUTAGES=[['power','⚡ Power'],['water','💧 Water'],['comms','📡 Internet / phone'],['supply','🛒 Shops']];
 function vDash(){
  const d=demand(),sp=supply(),t=S.settings.tiers,tier=S.settings.tier;
@@ -627,7 +672,8 @@ function vDash(){
   <div class="big ${c}">${fmtDays(days)}<span>days</span></div>
   <div class="bar"><i style="width:${barPct(days,t)}%;background:var(--${c==='c-ok'?'ok':c==='c-warn'?'warn':'bad'})"></i>${t.map((x,i)=>`<b style="left:${(i+1)/t.length*100-0.4}%"></b>`).join('')}</div>
   <div class="ticks">${t.map(x=>`<span>${x}d</span>`).join('')}</div>
-  <div class="sub" style="margin-top:6px">Have ${fmt(sp[k])} ${RES[k].unit} · use ${isFinite(d[k])?fmt1(d[k]):'0'}/day (${modeName})</div>
+  <div class="sub" style="margin-top:6px">Have ${fmt(sp[k])} ${RES[k].unit} · use ${isFinite(d[k])?fmt1(d[k]):'0'}/day (${k==='power'?'after solar':modeName})</div>
+  ${k==='power'?powerNote(sp):''}
   <div class="sub">${short>0?`<span class="c-warn">Short of ${tier}-day target by ${fmt(short)} ${RES[k].unit}</span>`:`<span class="c-ok">✓ ${tier}-day target met</span>`}</div></div>`;
  }).join('');
  const ex=expiryInfo(),low=lowItems();
@@ -669,7 +715,7 @@ setInterval(()=>{if(UI.view==='dash')renderOutages()},30000);
 /* ---------- stock ---------- */
 function vStock(){
  return `<div class="row"><input id="q" placeholder="Search…" value="${esc(UI.q)}" data-chg="q">
- <select data-chg="cat"><option value="">All categories</option>${CATS.map(c=>`<option ${UI.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select>
+ <select data-chg="cat"><option value="">All categories</option>${allCats().map(c=>`<option ${UI.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select>
  <select data-chg="sort">${[['cat','By category'],['name','By name'],['exp','Expiring first'],['low','Lowest stock first']].map(o=>`<option value="${o[0]}" ${UI.sort===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>
  <button class="pri fit" data-act="add">+ Add item</button></div>
  <div id="stockList" style="margin-top:8px"></div>`;
@@ -683,26 +729,33 @@ function itemRow(i){
  return `<div class="item"><div class="nm" data-act="edit" data-id="${i.id}"><b>${esc(i.name)}${b}</b><span class="sub">${meta||esc(i.cat)}</span></div>
  <div class="qty"><button data-act="dec" data-id="${i.id}" aria-label="Decrease">−</button><span>${fmt1(+i.qty||0)}<small class="sub" style="display:block;font-size:11px;font-weight:400">${esc(i.unit)}</small></span><button data-act="inc" data-id="${i.id}" aria-label="Increase">+</button></div></div>`;
 }
+// Built-in categories first, then any extra ones found in the data (e.g. from an import).
+function allCats(){const extra=[];S.items.forEach(i=>{if(i.cat&&!CATS.includes(i.cat)&&!extra.includes(i.cat))extra.push(i.cat)});return CATS.concat(extra)}
 function renderStockList(){
  const box=$('#stockList');if(!box)return;
  let L=S.items.filter(i=>(!UI.cat||i.cat===UI.cat)&&(!UI.q||(i.name+' '+i.loc+' '+i.notes).toLowerCase().includes(UI.q.toLowerCase())));
- const cmp={name:(a,b)=>a.name.localeCompare(b.name),exp:(a,b)=>(a.exp||'9999').localeCompare(b.exp||'9999'),low:(a,b)=>((+a.qty||0)-(+a.min||0))-((+b.qty||0)-(+b.min||0)),cat:(a,b)=>CATS.indexOf(a.cat)-CATS.indexOf(b.cat)||a.name.localeCompare(b.name)};
+ const cmp={name:(a,b)=>a.name.localeCompare(b.name),exp:(a,b)=>(a.exp||'9999').localeCompare(b.exp||'9999'),low:(a,b)=>((+a.qty||0)-(+a.min||0))-((+b.qty||0)-(+b.min||0)),cat:(a,b)=>{const c=allCats();return c.indexOf(a.cat)-c.indexOf(b.cat)||a.name.localeCompare(b.name)}};
  L=L.slice().sort(cmp[UI.sort]||cmp.cat);
- if(!L.length){box.innerHTML='<div class="card sub">Nothing matches.</div>';return}
+ const all=!UI.q&&!UI.cat;
+ if(!L.length&&!all){box.innerHTML='<div class="card sub">Nothing matches.</div>';return}
  if(UI.sort==='cat'){
-  box.innerHTML=CATS.map(c=>{const g=L.filter(i=>i.cat===c);return g.length?`<div class="card"><h3 style="margin-top:0">${esc(c)} <span class="sub">(${g.length})</span></h3>${g.map(itemRow).join('')}</div>`:''}).join('');
+  // Every category is listed while taking stock (no search or filter), so none is forgotten.
+  box.innerHTML=allCats().map(c=>{const g=L.filter(i=>i.cat===c);if(!g.length&&!all&&UI.cat!==c)return '';
+   const have=g.filter(i=>(+i.qty||0)>0).length;
+   return `<div class="card"><div class="row" style="flex-wrap:nowrap"><h3 style="margin:0;flex:1 1 auto">${esc(c)} <span class="sub">(${have} of ${g.length} in stock)</span></h3><button class="sm fit" data-act="addIn" data-v="${esc(c)}">+ Add</button></div>${g.length?g.map(itemRow).join(''):'<div class="sub" style="padding:8px 0">Nothing here yet. Anything else you keep for this?</div>'}</div>`}).join('');
  }else box.innerHTML=`<div class="card">${L.map(itemRow).join('')}</div>`;
 }
-function openEdit(id){
- const it=id?S.items.find(i=>i.id===id):{id:uid(),cat:UI.cat||'Food',name:'',qty:1,unit:'',res:'',val:0,exp:'',min:0,loc:'',notes:'',_new:1};
+function openEdit(id,cat){
+ const it=id?S.items.find(i=>i.id===id):{id:uid(),cat:cat||UI.cat||'Food',name:'',qty:1,unit:'',res:'',val:0,exp:'',min:0,loc:'',notes:'',_new:1};
  if(!it)return;
  $('#modal').innerHTML=`<h2>${it._new?'Add item':'Edit item'}</h2>
  <label>Name</label><input id="m_name" value="${esc(it.name)}">
- <div class="row"><div><label>Category</label><select id="m_cat">${CATS.map(c=>`<option ${it.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
+ <div class="row"><div><label>Category</label><select id="m_cat">${(allCats().includes(it.cat)?allCats():allCats().concat([it.cat])).map(c=>`<option ${it.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
  <div><label>Quantity</label><input id="m_qty" type="number" step="any" inputmode="decimal" value="${esc(it.qty)}"></div>
  <div><label>Unit (tin, kg, bottle…)</label><input id="m_unit" value="${esc(it.unit)}"></div></div>
  <label>Counts towards days-of-supply as…</label>
- <select id="m_res"><option value="">Nothing – just track it</option>${RK.map(k=>`<option value="${k}" ${it.res===k?'selected':''}>${RES[k].icon} ${RES[k].name} (${RES[k].unit})</option>`).join('')}</select>
+ <select id="m_res"><option value="">Nothing – just track it</option>${Object.keys(RES).map(k=>`<option value="${k}" ${it.res===k?'selected':''}>${RES[k].icon} ${RES[k].name} (${RES[k].unit})</option>`).join('')}</select>
+ <div class="sub" id="m_powerhint" style="display:none;margin-top:4px">Power: a battery, power bank or power station counts as <b>Device power</b> with the Wh it stores. A solar panel counts as <b>Solar charging</b> with the Wh it makes per day. A generator counts through its fuel: put the fuel on its own line as Device power, Wh per litre. If one unit has a battery and a panel, use two lines.</div>
  <div id="m_valbox"><label id="m_vallabel">Amount per unit</label><input id="m_val" type="number" step="any" inputmode="decimal" value="${esc(it.val)}"></div>
  <div class="row"><div><label>Best before / expiry (optional)</label><input id="m_exp" type="date" value="${esc(it.exp)}"></div>
  <div><label>Minimum to keep (alert if below)</label><input id="m_min" type="number" step="any" inputmode="decimal" value="${esc(it.min)}"></div></div>
@@ -715,6 +768,7 @@ function openEdit(id){
 }
 function syncRes(){
  const r=$('#m_res');if(!r)return;
+ const ph=$('#m_powerhint');if(ph)ph.style.display=(r.value==='power'||r.value==='solar'||POWER_RE.test($('#m_name').value)||$('#m_cat').value==='Fuel & Power')?'block':'none';
  $('#m_valbox').style.display=r.value?'block':'none';
  if(r.value)$('#m_vallabel').textContent=RES[r.value].valLabel;
 }
@@ -724,6 +778,10 @@ function saveItem(id,isNew){
  const rec={id,name,cat:g('cat'),unit:g('unit').trim(),qty:parseFloat(g('qty'))||0,res:g('res'),val:parseFloat(g('val'))||0,exp:g('exp'),min:parseFloat(g('min'))||0,loc:g('loc').trim(),notes:g('notes').trim()};
  if(isNew)S.items.push(rec);else{const i=S.items.findIndex(x=>x.id===id);if(i>=0){if(S.items[i].sid)rec.sid=S.items[i].sid;S.items[i]=rec}}
  save();closeModal();render();
+}
+function openPowerHelp(){
+ $('#modal').innerHTML=`<h2>How device power is counted</h2><div class="gb">${POWER_HELP}</div><div class="row" style="margin-top:10px"><button class="pri" data-act="closeModal">OK</button></div>`;
+ $('#modalbg').classList.add('on');
 }
 function closeModal(){$('#modalbg').classList.remove('on');if(typeof stopScan==='function')stopScan();if(XF.timer){clearInterval(XF.timer);XF.timer=null}$('#modal').innerHTML=''}
 
@@ -740,7 +798,7 @@ function gapHint(k,short){
  if(k==='kcal')return `≈ ${fmt1(short/3500)} kg of rice / pasta / oats`;
  if(k==='water')return `≈ ${Math.ceil(short/2)} × 2 L bottles, or ${fmt1(short/100)} bath bladders`;
  if(k==='cook'){const c=S.items.filter(i=>i.res==='cook'&&+i.val>0).map(i=>+i.val);const h=c.length?c.reduce((a,b)=>a+b)/c.length:1.5;return `≈ ${Math.ceil(short/h)} gas canisters`}
- if(k==='power'){const p=S.items.filter(i=>i.res==='power'&&+i.val>0).map(i=>+i.val);const h=p.length?p.reduce((a,b)=>a+b)/p.length:37;return `≈ ${Math.ceil(short/h)} power banks, or solar charging`}
+ if(k==='power')return `≈ ${Math.ceil(short/37)} power banks (10,000 mAh), a power station, or more solar`;
  if(k==='pet')return `≈ ${Math.ceil(short)} pouches, or ${fmt1(short/40)} kg dry food`;
  return '';
 }
@@ -797,7 +855,7 @@ function buildBinder(){
  const d=demand(),sp=supply(),t=S.settings.tiers,s=S.settings;
  const modeName={normal:'Normal',reduced:'Reduced',strict:'Strict'}[s.mode];
  const sum=RK.map(k=>{const days=daysOf(sp,d,k);return `<tr><td>${RES[k].name}</td><td>${fmt(sp[k])} ${RES[k].unit}</td><td>${isFinite(d[k])?fmt1(d[k]):'–'}</td><td><b>${fmtDays(days)}</b></td>${t.map(x=>`<td>${days>=x?'✓':fmt(Math.max(0,x*d[k]-sp[k]))+' short'}</td>`).join('')}</tr>`}).join('');
- const stock=CATS.map(c=>{const g=S.items.filter(i=>i.cat===c);if(!g.length)return '';return `<h3>${esc(c)}</h3><table><tr><th>Item</th><th>Qty</th><th>Unit</th><th>Expiry</th><th>Kept</th><th>Checked</th></tr>${g.map(i=>`<tr><td>${esc(i.name)}</td><td>${fmt1(+i.qty||0)}</td><td>${esc(i.unit)}</td><td>${esc(dateGB(i.exp))}</td><td>${esc(i.loc)}</td><td><span class="box"></span> ___/___</td></tr>`).join('')}</table>`}).join('');
+ const stock=allCats().map(c=>{const g=S.items.filter(i=>i.cat===c);if(!g.length)return '';return `<h3>${esc(c)}</h3><table><tr><th>Item</th><th>Qty</th><th>Unit</th><th>Expiry</th><th>Kept</th><th>Checked</th></tr>${g.map(i=>`<tr><td>${esc(i.name)}</td><td>${fmt1(+i.qty||0)}</td><td>${esc(i.unit)}</td><td>${esc(dateGB(i.exp))}</td><td>${esc(i.loc)}</td><td><span class="box"></span> ___/___</td></tr>`).join('')}</table>`}).join('');
  const gaps=t.map(x=>{const g=gapData(x);return `<h3>${x}-day target</h3>${g.length?`<table><tr><th>Resource</th><th>Short by</th><th>Roughly</th></tr>${g.map(y=>`<tr><td>${RES[y.k].name}</td><td>${fmt(y.short)} ${RES[y.k].unit}</td><td>${gapHint(y.k,y.short)}</td></tr>`).join('')}</table>`:'<p>✓ Met.</p>'}`}).join('');
  const low=lowItems();
  const plans=PLANS.map(p=>`<div class="pb"><h2>${p.icon} ${esc(p.name)}</h2><p><i>${esc(p.intro)}</i></p>${p.phases.map(ph=>`<h3>${esc(ph.t)}</h3><ul class="ck">${ph.items.map(i=>`<li><span class="box"></span>${esc(i)}</li>`).join('')}</ul>`).join('')}</div>`).join('');
@@ -810,7 +868,7 @@ function buildBinder(){
  $('#binder').innerHTML=`<div><h1>Household Resilience Binder</h1>
  <p>Printed ${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</p>
  <p><b>Household:</b> ${s.people.map(p=>esc(p.name)).join(', ')} + ${s.cats} cats · all-electric home · no car</p>
- <p><b>Mode:</b> ${modeName} · <b>Daily need:</b> ${fmt(d.kcal)} kcal · ${fmt1(d.water)} L water · ${fmt1(d.cook)} stove-hours · ${fmt(d.power)} Wh · ${fmt(d.pet)} cat-meals</p>
+ <p><b>Mode:</b> ${modeName} · <b>Daily need:</b> ${fmt(d.kcal)} kcal · ${fmt1(d.water)} L water · ${fmt1(d.cook)} stove-hours · ${fmt(d.power)} Wh (after solar) · ${fmt(d.pet)} cat-meals</p>
  <h2 style="margin-top:8mm">Days of supply</h2><table><tr><th>Resource</th><th>Have</th><th>Use / day</th><th>Days left</th>${t.map(x=>`<th>${x}d</th>`).join('')}</tr>${sum}</table>
  <h3>First steps in any emergency</h3><ol><li>Stay calm. Check everyone, including the cats.</li><li>Identify what has failed (power / water / comms / shops).</li><li>Open the matching action plan in this binder and start at "First hour".</li><li>Start the outage clock; fill water if supply is going; keep fridge and freezer closed.</li><li>Never cook or heat indoors with camping stoves, BBQs or generators (carbon monoxide).</li></ol></div>
  ${plans}
@@ -831,6 +889,7 @@ function vData(){
  <div class="card"><div class="row"><div><label>Cats</label><input type="number" data-chg="set" data-f="cats" value="${esc(s.cats)}"></div><div><label>Meals per cat per day</label><input type="number" data-chg="set" data-f="catMeals" value="${esc(s.catMeals)}"></div>
  <div><label>Stove-hours used per day</label><input type="number" step="0.25" data-chg="set" data-f="cookHrs" value="${esc(s.cookHrs)}"></div>
  <div><label>Device power per day (Wh)</label><input type="number" data-chg="set" data-f="powerWh" value="${esc(s.powerWh)}"></div></div>
+ <div class="sub">Device power: stored Wh (power banks, power stations, generator fuel) ÷ (this daily use − solar Wh per day). <a href="#" data-act="powerHelp" style="color:var(--blue)">More</a></div>
  <h3>Rationing multipliers (food, water, cooking)</h3>
  <div class="row"><div><label>Normal</label><input type="number" step="0.05" data-chg="mode" data-f="normal" value="${esc(s.modes.normal)}"></div><div><label>Reduced</label><input type="number" step="0.05" data-chg="mode" data-f="reduced" value="${esc(s.modes.reduced)}"></div><div><label>Strict</label><input type="number" step="0.05" data-chg="mode" data-f="strict" value="${esc(s.modes.strict)}"></div></div>
  <h3>Target tiers (days)</h3>
@@ -1135,6 +1194,7 @@ document.addEventListener('click',e=>{
   case 'dec':if(it){it.qty=Math.max(0,Math.round(((+it.qty||0)-1)*100)/100);save();renderStockList()}break;
   case 'edit':openEdit(id);break;
   case 'add':openEdit(null);break;
+  case 'addIn':openEdit(null,t.dataset.v);break;
   case 'saveItem':saveItem(id,t.dataset.new==='1');break;
   case 'delItem':if(confirm('Delete this item?')){S.items=S.items.filter(i=>i.id!==id);save();closeModal();render()}break;
   case 'closeModal':closeModal();break;
@@ -1159,6 +1219,7 @@ document.addEventListener('click',e=>{
   case 'qrPlay':qrPlay();break;
   case 'scanStart':scanStart();break;
   case 'mergeStarter':openMerge();break;
+  case 'powerHelp':e.preventDefault();openPowerHelp();break;
   case 'mergeApply':applyMerge();break;
   case 'reset':if(confirm('Reset ALL data to the starter template? This cannot be undone.')){S=freshState();save();render()}break;
  }
@@ -1166,7 +1227,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('change',e=>{
  const t=e.target;
  if(t.id==='file'&&t.files[0]){const r=new FileReader();r.onload=()=>importText(r.result);r.readAsText(t.files[0]);t.value='';return}
- if(t.id==='m_res'){syncRes();return}
+ if(t.id==='m_res'||t.id==='m_cat'){syncRes();return}
  if(t.id==='modeSel'){S.settings.mode=t.value;save();render();return}
  const c=t.dataset.chg;if(!c)return;
  const id=t.dataset.id;
