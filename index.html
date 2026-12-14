@@ -122,7 +122,7 @@ th,td{border-bottom:1px solid var(--line);padding:6px 6px;text-align:left;font-s
 'use strict';
 // App version: the single source of truth. Change it with `node tools/bump-version.mjs`,
 // which also renames the offline cache in sw.js so devices pick up the update.
-const APP_VERSION='1.7.0';
+const APP_VERSION='1.8.0';
 const KEY='household-resilience-v1';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -660,7 +660,7 @@ function render(){
  const V={dash:vDash,stock:vStock,gaps:vGaps,plans:vPlans,guides:vGuides,info:vInfo,binder:vBinder,data:vData};
  $('#view').innerHTML=(V[UI.view]||vDash)();
  if(UI.view==='dash')renderOutages();
- if(UI.view==='stock')renderStockList();
+ if(UI.view==='stock'){renderStockList();qaRefresh()}
  if(UI.view==='data')showCacheVersion();
  window.scrollTo(0,0);
 }
@@ -728,8 +728,253 @@ function renderOutages(){
 setInterval(()=>{if(UI.view==='dash')renderOutages()},30000);
 
 /* ---------- stock ---------- */
+/* ---------- quick add ----------
+   One box for everyday stock changes, typed the way you would say them:
+     6 tins beans · 2 x 500g rice · +1.5kg flour · -250g rice · used 2 tins soup
+     = 3 jars honey · 4 tins tomatoes exp 11/2027 · 2 bags pasta @ loft
+   It finds the matching item and converts pack sizes into the item's unit.
+   With an expiry date that differs from the item's, it adds a separate batch line;
+   using stock up takes from the soonest-expiring line first.
+   Anything it cannot find becomes a new item with sensible guesses you can edit. */
+const QA_MASS={g:1,gram:1,gramme:1,kg:1000,kilo:1000,kilogram:1000};
+const QA_VOL={ml:1,millilitre:1,milliliter:1,cl:10,l:1000,litre:1000,liter:1000,ltr:1000};
+const QA_COUNT=['tin','can','jar','pack','packet','bag','box','bottle','roll','pouch','bar','kit','unit','each','piece','pc','tub','tube','block','sachet','carton','loaf','set','container','canister','pair','sack','case','bladder','copy'];
+const qaSing=w=>{w=String(w||'').toLowerCase();if(QA_MASS[w]||QA_VOL[w]||QA_COUNT.includes(w))return w;
+ for(const s of [w.replace(/ies$/,'y'),w.replace(/(ch|sh|x|s)es$/,'$1'),w.replace(/s$/,'')])if(QA_MASS[s]||QA_VOL[s]||QA_COUNT.includes(s))return s;return null};
+const qaKind=u=>u==null?null:QA_MASS[u]?'mass':QA_VOL[u]?'vol':QA_COUNT.includes(u)?'count':null;
+// a number, or a number word followed by a space ("a tin", "two bags"; not the "a" in "apples")
+const QA_NUM='(\\d+(?:[.,]\\d+)?(?:\\/\\d+)?|\\.\\d+|(?:half|an?|one|two|three|four|five|six|seven|eight|nine|ten|dozen)(?=\\s))';
+function qaNum(s){s=String(s).toLowerCase();const w={half:0.5,a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,dozen:12};
+ if(s in w)return w[s];const f=/^(\d+)\/(\d+)$/.exec(s);if(f)return +f[2]?f[1]/f[2]:NaN;return parseNum(s)}
+const QA_MONTHS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+// Dates: 2027-11-30, 2027-11, 30/11/2027, 30/11/27, 11/2027, 11/27, nov 2027, 30 nov 27, november 27. Month only means the end of that month.
+function qaDate(s){
+ s=String(s).trim().toLowerCase().replace(/(\d)(st|nd|rd|th)\b/g,'$1');
+ const iso=(y,m,d)=>{y=+y;if(y<100)y+=2000;m=+m;if(!(m>=1&&m<=12)||y<2000||y>2200)return null;const last=new Date(y,m,0).getDate();d=d==null?last:+d;if(!(d>=1&&d<=last))return null;return y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0')};
+ let m;
+ if((m=/^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$/.exec(s)))return iso(m[1],m[2],m[3]);
+ if((m=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2}|\d{4})$/.exec(s)))return iso(m[3],m[2],m[1]);
+ if((m=/^(\d{1,2})[\/.-](\d{2}|\d{4})$/.exec(s)))return iso(m[2],m[1]);
+ if((m=/^(?:(\d{1,2})\s+)?([a-z]{3})[a-z]*\.?\s+(\d{2}|\d{4})$/.exec(s))&&QA_MONTHS.includes(m[2]))return iso(m[3],QA_MONTHS.indexOf(m[2])+1,m[1]);
+ return null;
+}
+function qaParse(text){
+ let s=' '+String(text||'').replace(/\s+/g,' ').trim()+' ';
+ const out={mode:'add',n:null,amt:null,unit:null,size:null,packword:null,name:'',exp:null,expText:null,loc:null,raw:String(text||'').trim()};
+ let m=/\s(?:exp(?:iry|ires)?|bbe?|best before|use by)\s*[:.]?\s*(.+?)(?=\s@|\s$)/i.exec(s);
+ if(m){out.expText=m[1].trim();out.exp=qaDate(out.expText);s=s.replace(m[0],' ')}
+ m=/\s@\s*(.+?)(?=\s(?:exp|bb|best before|use by)\b|\s$)/i.exec(s);
+ if(m){out.loc=m[1].trim();s=s.replace(m[0],' ')}
+ s=s.trim();
+ m=/^(\+|-|−|=|add|added|bought|got|plus|used|use|ate|eaten|drank|took|take|remove|removed|minus|set|have|total)\b\s*/i.exec(s)||/^([+\-−=])\s*/.exec(s);
+ if(m){const w=m[1].toLowerCase();out.mode=/^(-|−|used|use|ate|eaten|drank|took|take|remove|removed|minus)$/.test(w)?'use':/^(=|set|have|total)$/.test(w)?'set':'add';s=s.slice(m[0].length)}
+ const U='([a-zA-Z]+)?';
+ // "6 x 400g tins beans", "2x500 g rice", "6 tins x 400g beans"
+ m=new RegExp('^'+QA_NUM+'\\s*'+U+'\\s*(?:x|×|\\*)\\s*'+QA_NUM+'\\s*'+U+'\\b\\s*','i').exec(s);
+ if(m&&qaKind(qaSing(m[4]))&&qaKind(qaSing(m[4]))!=='count'){
+  out.n=qaNum(m[1]);const pw=qaSing(m[2]);if(pw&&qaKind(pw)==='count')out.packword=pw;
+  out.size={amt:qaNum(m[3]),unit:qaSing(m[4])};s=s.slice(m[0].length);
+  const p2=/^([a-zA-Z]+)\b\s*/.exec(s);if(p2&&qaKind(qaSing(p2[1]))==='count'){out.packword=qaSing(p2[1]);s=s.slice(p2[0].length)}
+ }else{
+  m=new RegExp('^'+QA_NUM+'(\\s*)'+U+'\\b\\s*','i').exec(s);
+  if(m){
+   const u=qaSing(m[3]);out.amt=qaNum(m[1]);
+   if(!u){s=s.slice(m[1].length+m[2].length)}
+   else{out.unit=u;s=s.slice(m[0].length);
+    // "6 tins 400g beans" / "2 bags 500g pasta"
+    const m2=new RegExp('^'+QA_NUM+'\\s*'+U+'\\b\\s*','i').exec(s);
+    if(qaKind(u)==='count'&&m2&&qaKind(qaSing(m2[2]))&&qaKind(qaSing(m2[2]))!=='count'){out.n=out.amt;out.packword=u;out.amt=null;out.unit=null;out.size={amt:qaNum(m2[1]),unit:qaSing(m2[2])};s=s.slice(m2[0].length)}
+   }
+  }
+ }
+ s=s.replace(/^(of|x)\s+/i,'').trim();
+ out.name=s;
+ if(out.size&&out.n==null)out.n=1;
+ return out;
+}
+// Words for matching: lower case, singular, no filler words.
+const QA_STOP=new Set(['of','the','a','an','and','for','in','with','to','my']);
+const qaWords=s=>String(s||'').toLowerCase().replace(/\([^)]*\)/g,' ').replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(w=>w&&!QA_STOP.has(w)).map(w=>w.length>3?w.replace(/(ies)$/,'y').replace(/(ches|shes|xes|oes)$/,m=>m.slice(0,-2)).replace(/s$/,''):w);
+// Everyday and brand names for starter items, used when nothing matches the words directly.
+const QA_ALIAS={smash:'instant mashed potato','instant mash':'instant mashed potato',mash:'instant mashed potato',weetabix:'wheat biscuit cereal','shredded wheat':'wheat biscuit cereal',
+ 'mac n cheese':'dried macaroni cheese','mac and cheese':'dried macaroni cheese',macaroni:'dried macaroni cheese',paracetamol:'pain relief',ibuprofen:'pain relief',aspirin:'pain relief',calpol:'pain relief',
+ imodium:'diarrhoea relief',loperamide:'diarrhoea relief',dioralyte:'rehydration salts',savlon:'antiseptic cream',sudocrem:'antiseptic cream',germolene:'antiseptic cream',
+ plasters:'plasters dressings',bandage:'plasters dressings',gloves:'disposable gloves','kitchen roll':'kitchen wipes',clingfilm:'food bags','bread flour':'strong white bread flour','strong flour':'strong white bread flour',
+ 'loo roll':'toilet roll','bog roll':'toilet roll',tealights:'candles tea lights','tea lights':'candles tea lights',batteries:'spare batteries',torch:'torches',matches:'lighters matches',lighter:'lighters matches',
+ 'gas canister':'gas canisters camping stove','camping gas':'gas canisters camping stove',butane:'gas canisters camping stove','water bottle':'bottled water',beans:'tinned beans pulses','baked beans':'tinned beans pulses',
+ tuna:'tinned meat fish',sardines:'tinned meat fish',spam:'tinned meat fish',corned:'tinned meat fish',soup:'tinned soup ready meals',oats:'porridge oats',porridge:'porridge oats',lentils:'dried lentils split peas',
+ milk:'long-life uht milk',uht:'long-life uht milk',biscuits:'crackers biscuits',crackers:'crackers biscuits',nuts:'dried fruit nuts',raisins:'dried fruit nuts',petrol:'generator fuel',vitamins:'multivitamins adult'};
+function qaCandidates(name){
+ const direct=qaFind(name);if(direct.length)return direct;
+ const n=String(name).toLowerCase().trim();
+ const key=Object.keys(QA_ALIAS).sort((a,b)=>b.length-a.length).find(k=>n===k||n.includes(k));
+ return key?qaFind(QA_ALIAS[key]):[];
+}
+function qaFind(name){
+ const q=qaWords(name);if(!q.length)return [];
+ const syn={can:'tin',tin:'can'};
+ const scored=[];
+ for(const it of S.items){
+  const w=qaWords(it.name);let hit=0;
+  for(const t of q)if(w.some(x=>x===t||(t.length>=3&&x.startsWith(t))||(x.length>=4&&t.startsWith(x))||syn[t]===x))hit++;
+  if(hit<q.length)continue;
+  let sc=10-Math.min(9,w.length-q.length);if(normName(it.name)===normName(name))sc+=20;if(+it.qty>0)sc+=1;
+  scored.push({it,sc});
+ }
+ scored.sort((a,b)=>b.sc-a.sc);
+ const seen=new Set(),res=[];for(const x of scored){const k=normName(x.it.name);if(seen.has(k))continue;seen.add(k);res.push(x.it);if(res.length>=4)break}
+ return res;
+}
+// How an item is measured: its unit, or a pack size in its name such as "(340g jar)" or "(2 L)".
+function qaMeasure(it){
+ const u=qaSing(it.unit)||String(it.unit||'').toLowerCase(),k=qaKind(u);
+ if(k==='mass'||k==='vol')return {kind:k,base:(QA_MASS[u]||QA_VOL[u]),unit:u};
+ const m=/(\d+(?:[.,]\d+)?)\s*(g|kg|ml|cl|l|litre|liter|ltr)\b/i.exec(it.name);
+ if(m){const pu=m[2].toLowerCase();return {kind:'count',pack:{kind:QA_MASS[pu]?'mass':'vol',amt:parseNum(m[1])*(QA_MASS[pu]||QA_VOL[pu])},unit:u}}
+ return {kind:'count',unit:u};
+}
+// Convert what was typed into the item's own unit. Returns {qty} or {err}.
+function qaConvert(p,it){
+ const M=qaMeasure(it),label=it.unit||'units';
+ let total=null,tk=null; // typed amount in g or ml
+ if(p.size&&isFinite(p.size.amt)){tk=qaKind(p.size.unit);total=p.n*p.size.amt*(QA_MASS[p.size.unit]||QA_VOL[p.size.unit])}
+ else if(p.unit&&qaKind(p.unit)!=='count'){tk=qaKind(p.unit);total=p.amt*(QA_MASS[p.unit]||QA_VOL[p.unit])}
+ if(total!=null){
+  if(M.kind===tk)return {qty:total/M.base};
+  if(M.pack&&M.pack.kind===tk)return {qty:total/M.pack.amt};
+  if(p.size&&M.kind==='count')return {qty:p.n,note:'counted as '+p.n+' '+label};
+  return {err:esc(it.name)+' is counted in '+esc(label)+'. Type how many '+esc(label)+', like "2 '+esc(label)+' '+esc(it.name.toLowerCase())+'".'};
+ }
+ const n=p.amt==null?1:p.amt;
+ if(!isFinite(n)||n<0)return {err:'That amount is not a number.'};
+ if((M.kind==='mass'||M.kind==='vol')&&p.unit&&qaKind(p.unit)==='count')return {err:esc(it.name)+' is counted in '+esc(label)+'. Add the size, like "2 x 500'+(M.kind==='mass'?'g':'ml')+' '+esc(it.name.toLowerCase())+'".'};
+ return {qty:n};
+}
+// Best guesses for something new.
+const QA_CATS=[
+ ['Tools & Kit',/water filter|purif|can opener|tin opener|duct tape|\btape\b|knife|multi.?tool|rope|cord|whistle|\bmap|notebook|\bpens?\b|tarp/],
+ ['Sanitation & Hygiene',/litter|soap|toilet|wet wipe|baby wipe|bleach|disinfect|sanitis|sanitiz|toothpaste|toothbrush|shampoo|sanitary|tampon|nappy|nappies|deodorant|bin bag|sawdust/],
+ ['Medical',/plaster|bandage|dressing|paracetamol|ibuprofen|aspirin|antisept|savlon|sudocrem|cream|ointment|tablet|capsule|medic|vitamin|thermometer|disposable glove|first aid|antihistamine|rehydrat|diarrh|inhaler|calpol|gauze/],
+ ['Pets',/\bcat\b|\bcats\b|\bdog\b|kitten|puppy|\bpet\b/],
+ ['Household',/kitchen roll|kitchen wipe|foil|cling|food bag|freezer bag|sandwich bag|sponge|washing.?up|detergent|laundry|cleaning|bucket|bin liner/],
+ ['Fuel & Power',/\bgas\b|butane|propane|canister|batter|torch|lantern|candle|tea ?light|lighter|match|flint|power ?bank|solar|generator|petrol|diesel|paraffin|\bfuel\b|charger|cable|\bradio\b/],
+ ['Warmth & Shelter',/blanket|sleeping bag|duvet|sock|glove|\bhat\b|thermal|hot water bottle|\btent\b|fleece|coat/],
+ ['Documents & Cash',/\bcash\b|document|passport|\bcoins?\b/],
+ ['Growing & Trade',/\bseeds?\b|compost|grow ?bag|\bsoil\b|trowel|seedling/],
+ ['Water',/\bwater\b/]
+];
+function qaGuessCat(name,p){
+ const n=name.toLowerCase();for(const [c,re] of QA_CATS)if(re.test(n))return c;
+ const u=p.packword||p.unit||(p.size&&p.size.unit);
+ if(u&&(qaKind(u)==='mass'||['tin','can','jar','packet','pouch','loaf','sachet','carton','box','bag','sack'].includes(u)))return 'Food';
+ return UI.cat||'Food';
+}
+function qaNewItem(p,cat){
+ const name=p.name.charAt(0).toUpperCase()+p.name.slice(1);
+ const it={id:uid(),cat,name,unit:'unit',res:'',val:0,min:0,notes:'',qty:1,exp:p.exp||'',loc:p.loc||''};
+ let grams=null,ml=null;
+ if(p.size){const g=p.size.amt*(QA_MASS[p.size.unit]||0),v=p.size.amt*(QA_VOL[p.size.unit]||0);
+  if(p.packword){it.unit=p.packword;it.qty=p.n;it.name+=' ('+fmtQ(p.size.amt)+p.size.unit+' '+p.packword+')';grams=g||null;ml=v||null}
+  else if(g){it.unit='kg';it.qty=p.n*g/1000}else{it.unit='litre';it.qty=p.n*v/1000}}
+ else if(p.unit&&qaKind(p.unit)==='mass'){it.unit='kg';it.qty=p.amt*QA_MASS[p.unit]/1000}
+ else if(p.unit&&qaKind(p.unit)==='vol'){it.unit='litre';it.qty=p.amt*QA_VOL[p.unit]/1000}
+ else{it.unit=p.unit||'unit';it.qty=p.amt==null?1:p.amt}
+ // Calories and water only where a fair estimate is possible; the note says it is an estimate.
+ const tinned=/\b(tin|can)\b/.test(it.unit)||/tinned|canned/.test(it.name.toLowerCase());
+ if(cat==='Water'&&(it.unit==='litre'||ml)){it.res='water';it.val=it.unit==='litre'?1:ml/1000}
+ else if(cat==='Food'){
+  if(it.unit==='kg'){it.res='kcal';it.val=tinned?1000:3500;it.notes='Calories estimated at '+fmt(it.val)+' per kg. Edit to set the real figure from the label.'}
+  else if(tinned){it.res='kcal';it.val=grams?Math.round(grams):300;it.notes='Calories estimated at '+fmt(it.val)+' per '+it.unit+'. Edit to set the real figure from the label.'}
+  else if(grams){it.res='kcal';it.val=Math.round(grams*3.5);it.notes='Calories estimated at '+fmt(it.val)+' per '+it.unit+' (dry goods). Edit to set the real figure from the label.'}
+  else it.notes='Not counted in days of supply yet: edit it to set calories per '+it.unit+'.';
+ }
+ return it;
+}
+// Work out what a line of text will do, without changing anything.
+function qaPlan(text,pickId,newCat){
+ const p=qaParse(text);
+ if(!p.name)return {p,empty:true,html:p.raw?'Type what it is, like "6 tins beans".':''};
+ if(p.expText&&!p.exp)return {p,err:'Could not read the date "'+esc(p.expText)+'". Try exp 11/2027 or exp 30 nov 2027.'};
+ const cands=qaCandidates(p.name);
+ let it=pickId==='new'?null:(cands.find(c=>c.id===pickId)||cands[0]||null);
+ if(!it){
+  if(p.mode!=='add')return {p,cands,err:'No item called "'+esc(p.name)+'" to '+(p.mode==='use'?'take from':'set')+'.'};
+  const cat=newCat||qaGuessCat(p.name,p),ni=qaNewItem(p,cat);
+  if(!isFinite(ni.qty)||ni.qty<0)return {p,err:'That amount is not a number.'};
+  return {p,cands,isNew:true,newItem:ni,html:'New item: <b>'+esc(ni.name)+'</b>, '+esc(qtyU(ni.qty,ni.unit))+(ni.exp?', expires '+esc(dateGB(ni.exp)):'')+(ni.loc?', at '+esc(ni.loc):'')+(ni.res?'':' <span class="sub">(not counted in days of supply until you set calories)</span>')};
+ }
+ const cv=qaConvert(p,it);if(cv.err)return {p,cands,it,err:cv.err};
+ const q=cv.qty,u=esc(it.unit),lines=S.items.filter(x=>normName(x.name)===normName(it.name));
+ const have=lines.reduce((a,x)=>a+(+x.qty||0),0);
+ if(p.mode==='use'){const take=Math.min(q,have);
+  if(!(have>0))return {p,cands,it,err:'You have no '+esc(it.name)+' to use.'};
+  return {p,cands,it,qty:q,html:'Use <b>'+esc(qtyU(q,it.unit))+'</b> of <b>'+esc(it.name)+'</b>: '+fmtQ(have)+' → '+esc(qtyU(Math.max(0,r3(have-q)),it.unit))+(lines.length>1?' (soonest expiry first)':'')+(q>have?' <span class="c-warn">(you only had '+fmtQ(have)+')</span>':'')+(cv.note?' <span class="sub">'+esc(cv.note)+'</span>':''),take}}
+ if(p.mode==='set')return {p,cands,it,qty:q,html:'Set <b>'+esc(it.name)+'</b> to <b>'+esc(qtyU(q,it.unit))+'</b> (was '+fmtQ(+it.qty||0)+')'+(lines.length>1?' <span class="sub">on this line only; it has '+lines.length+' batch lines</span>':'')};
+ const batch=p.exp&&(+it.qty||0)>0&&it.exp!==p.exp&&!lines.some(x=>x.exp===p.exp);
+ const target=p.exp?(lines.find(x=>x.exp===p.exp)||it):it;
+ return {p,cands,it,qty:q,batch,target,html:(batch?'New batch of <b>'+esc(it.name)+'</b>: '+esc(qtyU(q,it.unit))+', expires '+esc(dateGB(p.exp))+' <span class="sub">(kept as a separate line so the dates stay right)</span>':'Add <b>'+esc(qtyU(q,it.unit))+'</b> to <b>'+esc(it.name)+'</b>: '+fmtQ(+target.qty||0)+' → '+esc(qtyU(r3((+target.qty||0)+q),it.unit))+(p.exp?', expires '+esc(dateGB(p.exp)):''))+(p.loc?', at '+esc(p.loc):'')+(cv.note?' <span class="sub">'+esc(cv.note)+'</span>':'')};
+}
+const r3=n=>Math.round(n*1000)/1000;
+// "6 tins", "1 tin", "0.5 kg", "2 litres"
+function qtyU(n,u){u=String(u||'');const w=qaSing(u)||u.toLowerCase();if(n===1||!u||QA_MASS[w]||w==='ml'||w==='cl'||w==='l'||w==='each'||/[^a-z ]/i.test(u)||/s$/i.test(u))return fmtQ(n)+' '+u;
+ return fmtQ(n)+' '+(/(ch|sh|x|s)$/i.test(u)?u+'es':u+'s')}
+function qaApply(plan){
+ if(!plan||plan.err||plan.empty)return null;
+ const before=JSON.stringify(S.items);let msg;
+ if(plan.isNew){S.items.push(plan.newItem);msg='Added new item '+plan.newItem.name}
+ else if(plan.p.mode==='use'){
+  const lines=S.items.filter(x=>normName(x.name)===normName(plan.it.name)).sort((a,b)=>(a.exp||'9999').localeCompare(b.exp||'9999'));
+  let left=plan.qty;for(const l of lines){if(left<=0)break;const t=Math.min(left,+l.qty||0);l.qty=r3((+l.qty||0)-t);left=r3(left-t)}
+  // tidy: an emptied extra batch line goes; an emptied main line loses its old date
+  const keep=lines.find(l=>l.sid)||lines[0];
+  S.items=S.items.filter(x=>!(lines.includes(x)&&x!==keep&&!(+x.qty>0)&&!x.sid));
+  if(!(+keep.qty>0))keep.exp='';
+  msg='Used '+qtyU(r3(plan.qty),plan.it.unit)+' of '+plan.it.name;
+ }else if(plan.p.mode==='set'){plan.it.qty=r3(plan.qty);if(plan.p.exp)plan.it.exp=plan.p.exp;if(plan.p.loc)plan.it.loc=plan.p.loc;msg='Set '+plan.it.name+' to '+qtyU(r3(plan.qty),plan.it.unit)}
+ else if(plan.batch){const b=Object.assign({},plan.it,{id:uid(),qty:r3(plan.qty),exp:plan.p.exp,loc:plan.p.loc||plan.it.loc});delete b.sid;S.items.push(b);msg='Added a batch of '+plan.it.name+' expiring '+dateGB(plan.p.exp)}
+ else{const t=plan.target;t.qty=r3((+t.qty||0)+plan.qty);if(plan.p.exp)t.exp=plan.p.exp;if(plan.p.loc)t.loc=plan.p.loc;msg='Added '+qtyU(r3(plan.qty),t.unit)+' to '+t.name}
+ save();QA.undo={items:before,msg};
+ return msg;
+}
+const QA={text:'',pick:null,cat:null,undo:null,last:''};
+function qaRefresh(){
+ const box=$('#qaPrev');if(!box)return;
+ const pl=qaPlan(QA.text,QA.pick,QA.cat);
+ let h='';
+ if(pl.err)h='<span class="c-warn">'+pl.err+'</span>';else if(pl.html)h=pl.html;
+ if(pl.p&&pl.p.name&&(pl.cands||[]).length){
+  h+='<div class="chips" style="margin:6px 0 0">'+(pl.cands||[]).map(c=>`<span class="chip ${pl.it&&pl.it.id===c.id?'on':''}" data-act="qaPick" data-id="${c.id}">${esc(c.name)}${c.exp?' · '+esc(dateGB(c.exp)):''}</span>`).join('')+
+   (pl.p.mode==='add'?`<span class="chip ${pl.isNew?'on':''}" data-act="qaPick" data-id="new">+ New item</span>`:'')+'</div>';
+ }
+ if(pl.isNew)h+=`<div class="row" style="margin-top:6px"><label class="fit" style="margin:0">Category</label><select data-chg="qaCat">${allCats().map(c=>`<option ${c===pl.newItem.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></div>`;
+ if(!QA.text.trim()&&QA.last)h=QA.last;
+ box.innerHTML=h;
+ const go=$('#qaGo');if(go)go.disabled=!!(pl.err||pl.empty);
+}
+function qaSubmit(){
+ const pl=qaPlan(QA.text,QA.pick,QA.cat);
+ if(pl.err||pl.empty){qaRefresh();toast(pl.err?'Check the line: '+pl.err.replace(/<[^>]+>/g,''):'Type something to add');return}
+ const msg=qaApply(pl);
+ QA.text='';QA.pick=null;QA.cat=null;
+ QA.last='<span class="c-ok">✓ '+esc(msg)+'</span> <a href="#" data-act="qaUndo" style="color:var(--blue);margin-left:6px">Undo</a>';
+ const inp=$('#qa');if(inp){inp.value='';inp.focus()}
+ renderStockList();qaRefresh();toast(msg);
+}
+function qaUndo(){
+ if(!QA.undo)return;S.items=JSON.parse(QA.undo.items);save();
+ QA.last='<span class="sub">Undone: '+esc(QA.undo.msg)+'</span>';QA.undo=null;renderStockList();qaRefresh();toast('Undone');
+}
+
 function vStock(){
- return `<div class="row"><input id="q" placeholder="Search…" value="${esc(UI.q)}" data-chg="q">
+ return `<div class="card" style="padding:10px">
+ <div class="row" style="flex-wrap:nowrap"><input id="qa" placeholder="Quick add: 6 tins beans, 2 x 500g rice, -250g rice" value="${esc(QA.text)}" autocomplete="off" autocapitalize="none" enterkeyhint="done" aria-label="Quick add or use stock" style="flex:1 1 auto"><button class="pri fit" id="qaGo" data-act="qaGo">Add</button></div>
+ <div id="qaPrev" class="sub" style="margin-top:6px;min-height:1.4em"></div>
+ <details style="margin:6px 0 0;padding:0 10px;background:transparent"><summary class="sub" style="padding:6px 0;font-weight:400">How to type it</summary><div class="sub gb">
+ <b>Add:</b> 6 tins beans · 2 x 500g rice · 1.5kg flour · 4 tins soup exp 11/2027 · 2 bags pasta @ loft<br>
+ <b>Use up:</b> -250g rice · used 2 tins soup (soonest expiry first)<br>
+ <b>Set the total:</b> = 3 jars honey<br>
+ Sizes are converted to the item's unit (500 g of a kg item is 0.5). A different expiry date makes a separate line. Anything new becomes a new item; tap it later to fix the details.</div></details></div>
+ <div class="row"><input id="q" placeholder="Search…" value="${esc(UI.q)}" data-chg="q">
  <select data-chg="cat"><option value="">All categories</option>${allCats().map(c=>`<option ${UI.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select>
  <select data-chg="sort">${[['cat','By category'],['name','By name'],['exp','Expiring first'],['low','Lowest stock first']].map(o=>`<option value="${o[0]}" ${UI.sort===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>
  <button class="pri fit" data-act="add">+ Add item</button></div>
@@ -752,7 +997,7 @@ function renderStockList(){
  const cmp={name:(a,b)=>a.name.localeCompare(b.name),exp:(a,b)=>(a.exp||'9999').localeCompare(b.exp||'9999'),low:(a,b)=>((+a.qty||0)-(+a.min||0))-((+b.qty||0)-(+b.min||0)),cat:(a,b)=>{const c=allCats();return c.indexOf(a.cat)-c.indexOf(b.cat)||a.name.localeCompare(b.name)}};
  L=L.slice().sort(cmp[UI.sort]||cmp.cat);
  const all=!UI.q&&!UI.cat;
- if(!L.length&&!all){box.innerHTML='<div class="card sub">Nothing matches.</div>';return}
+ if(!L.length&&!all){box.innerHTML=`<div class="card sub">Nothing matches.${UI.q?` <a href="#" data-act="qaFill" data-v="${esc('1 '+UI.q)}" style="color:var(--blue)">Add “${esc(UI.q)}” as a new item</a>`:''}</div>`;return}
  if(UI.sort==='cat'){
   // Every category is listed while taking stock (no search or filter), so none is forgotten.
   box.innerHTML=allCats().map(c=>{const g=L.filter(i=>i.cat===c);if(!g.length&&!all&&UI.cat!==c)return '';
@@ -1206,7 +1451,7 @@ function stopScan(){XF.scanning=false;if(XF.stream){XF.stream.getTracks().forEac
 // Read a typed number from a field; on junk, put the old value back and say why.
 function numOrRevert(el,old){const n=parseNum(el.value);if(!isFinite(n)||n<0){toast('Type a number, like 2 or 2.5');el.value=old==null?'':old;return null}el.value=n;return n}
 document.addEventListener('focusin',e=>{if(e.target.classList&&e.target.classList.contains('num'))setTimeout(()=>{try{e.target.select()}catch(x){}},0)});
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('qtyIn'))e.target.blur()});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('qtyIn'))e.target.blur();if(e.key==='Enter'&&e.target.id==='qa'){e.preventDefault();qaSubmit()}});
 document.addEventListener('click',e=>{
  const t=e.target.closest('[data-act]');
  if(e.target.id==='modalbg'){closeModal();return}
@@ -1247,6 +1492,10 @@ document.addEventListener('click',e=>{
   case 'qrPlay':qrPlay();break;
   case 'scanStart':scanStart();break;
   case 'mergeStarter':openMerge();break;
+  case 'qaGo':qaSubmit();break;
+  case 'qaPick':QA.pick=t.dataset.id;QA.cat=null;qaRefresh();break;
+  case 'qaUndo':e.preventDefault();qaUndo();break;
+  case 'qaFill':e.preventDefault();QA.text=t.dataset.v;QA.pick=null;{const i=$('#qa');if(i){i.value=QA.text;i.focus()}}qaRefresh();break;
   case 'checkUpdates':checkForUpdates();break;
   case 'reloadApp':sessionStorage.removeItem('hr-upd-reload');location.reload();break;
   case 'powerHelp':e.preventDefault();openPowerHelp();break;
@@ -1258,6 +1507,7 @@ document.addEventListener('change',e=>{
  const t=e.target;
  if(t.id==='file'&&t.files[0]){const r=new FileReader();r.onload=()=>importText(r.result);r.readAsText(t.files[0]);t.value='';return}
  if(t.id==='m_res'||t.id==='m_cat'){syncRes();return}
+ if(t.dataset.chg==='qaCat'){QA.cat=t.value;qaRefresh();return}
  if(t.id==='modeSel'){S.settings.mode=t.value;save();render();return}
  const c=t.dataset.chg;if(!c)return;
  const id=t.dataset.id,it0=c==='qty'?S.items.find(i=>i.id===id):null;
@@ -1272,7 +1522,7 @@ document.addEventListener('change',e=>{
  else if(c==='qty'){if(it0){const n=numOrRevert(t,it0.qty);if(n!=null){it0.qty=n;save();renderStockList()}}}
  else if(c==='tierv'){const tv=numOrRevert(t,S.settings.tiers[+t.dataset.i]);if(tv==null)return;const arr=S.settings.tiers.slice();arr[+t.dataset.i]=Math.max(1,Math.round(tv));arr.sort((a,b)=>a-b);S.settings.tiers=arr;if(!arr.includes(S.settings.tier))S.settings.tier=arr[0];UI.gapTier=null;save();render()}
 });
-document.addEventListener('input',e=>{if(e.target.id==='q'){UI.q=e.target.value;renderStockList()}});
+document.addEventListener('input',e=>{if(e.target.id==='q'){UI.q=e.target.value;renderStockList()}else if(e.target.id==='qa'){QA.text=e.target.value;QA.pick=null;QA.cat=null;qaRefresh()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 
 /* ---------- start ---------- */

@@ -41,6 +41,16 @@ Data tab > Starter template > "Merge new starter items". It lists starter items 
 
 If you change the starter list in `index.html` (`SEED`): add new rows at the end, and do not change an existing row's sid (transfer codes rely on both). To rename an item, give it its old sid as the 8th field so existing data still matches it.
 
+## Quick add (Stock tab)
+One box at the top of the Stock tab for everyday changes, typed the way you would say them. A preview shows what will happen before you press Add (or Enter), and Undo reverses the last change.
+- **Add:** `6 tins beans`, `2 x 500g rice`, `1.5kg flour`, `2 bags pasta @ loft`
+- **Different expiry:** `4 tins soup exp 11/2027` (also `bb 30/11/27`, `exp nov 2027`). If the item already has stock with another date, a separate batch line is added.
+- **Use up:** `-250g rice`, `used 2 tins soup`. Takes from the soonest-expiring line first and removes emptied extra batch lines.
+- **Set the total:** `= 3 jars honey`
+- Pack sizes are converted to the item's unit: 500 g of a kg item is 0.5, and 500 g of "Peanut butter (340g jar)" is 1.47 jars.
+- It finds items by their words and common names (Smash, paracetamol, Weetabix, loo roll). Tap a chip to pick a different match, or "+ New item".
+- Anything new becomes an item with a guessed category (changeable before adding). Food gets estimated calories only where a fair guess is possible, and its note says so.
+
 ## Typing numbers
 Every quantity and setting is a plain text box with the phone's number keypad. Decimals work with a dot or a comma (`2.5` or `2,5`); `2,250` is read as two thousand two hundred and fifty. Anything that is not a number is refused with a message, never saved as 0. In the Stock list you can type straight into the quantity box, or use − and + to step by 1.
 
